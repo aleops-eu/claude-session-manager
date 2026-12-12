@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -29,6 +30,7 @@ type line struct {
 	Cwd         string          `json:"cwd"`
 	Timestamp   string          `json:"timestamp"`
 	IsMeta      bool            `json:"isMeta"`
+	IsSidechain bool            `json:"isSidechain"`
 	CustomTitle string          `json:"customTitle"`
 	AITitle     string          `json:"aiTitle"`
 	GitBranch   string          `json:"gitBranch"`
@@ -60,6 +62,15 @@ func promptText(content json.RawMessage) string {
 		}
 	}
 	return ""
+}
+
+func isWrapper(t string) bool {
+	for _, p := range []string{"<command-", "<local-command-", "<system-reminder", "<user-prompt-submit-hook", "Caveat:"} {
+		if strings.HasPrefix(t, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func truncate(s string, n int) string {
@@ -130,7 +141,7 @@ func apply(m *Meta, l *line, seenCwd, seenModel map[string]bool, gotPrompt *bool
 	case "ai-title":
 		m.AITitle = l.AITitle
 	case "user", "assistant":
-		if l.IsMeta {
+		if l.IsMeta || l.IsSidechain {
 			return
 		}
 		m.Messages++
@@ -144,8 +155,11 @@ func apply(m *Meta, l *line, seenCwd, seenModel map[string]bool, gotPrompt *bool
 			m.LastModel = msg.Model
 		}
 		if l.Type == "user" && !*gotPrompt {
-			*gotPrompt = true
-			m.FirstPrompt = truncate(promptText(msg.Content), promptMax)
+			txt := strings.TrimSpace(promptText(msg.Content))
+			if txt != "" && !isWrapper(txt) {
+				*gotPrompt = true
+				m.FirstPrompt = truncate(txt, promptMax)
+			}
 		}
 	}
 }

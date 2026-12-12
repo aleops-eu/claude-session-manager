@@ -60,30 +60,25 @@ func AppendCustomTitle(path, sessionID, title string) error {
 	o.Set("customTitle", encStr(title))
 	o.Set("sessionId", encStr(sessionID))
 	entry := append(orderedjson.Encode(o, ""), '\n')
-	return atomicWrite(path, func(w io.Writer) error {
-		in, err := os.Open(path)
+	fh, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer fh.Close()
+	if st, err := fh.Stat(); err == nil && st.Size() > 0 {
+		rd, err := os.Open(path)
 		if err != nil {
 			return err
 		}
-		defer in.Close()
 		var last [1]byte
-		n := int64(0)
-		if st, err := in.Stat(); err == nil {
-			n = st.Size()
+		_, rerr := rd.ReadAt(last[:], st.Size()-1)
+		rd.Close()
+		if rerr == nil && last[0] != '\n' {
+			entry = append([]byte{'\n'}, entry...)
 		}
-		if _, err := io.Copy(w, in); err != nil {
-			return err
-		}
-		if n > 0 {
-			if _, err := in.ReadAt(last[:], n-1); err == nil && last[0] != '\n' {
-				if _, err := w.Write([]byte("\n")); err != nil {
-					return err
-				}
-			}
-		}
-		_, err = w.Write(entry)
-		return err
-	})
+	}
+	_, err = fh.Write(entry)
+	return err
 }
 
 func encStr(s string) json.RawMessage {
@@ -97,11 +92,6 @@ func encStr(s string) json.RawMessage {
 // RewriteCwdPrefix replaces the leading oldRoot of each line's cwd with
 // newRoot. Only changed lines are re-encoded; all other bytes are preserved.
 func RewriteCwdPrefix(path, oldRoot, newRoot string) (int, error) {
-	in, err := os.Open(path)
-	if err != nil {
-		return 0, err
-	}
-	defer in.Close()
 	changed := 0
 	oldTrim := strings.TrimRight(oldRoot, `/\`)
 	newTrim := strings.TrimRight(newRoot, `/\`)
@@ -127,27 +117,39 @@ func RewriteCwdPrefix(path, oldRoot, newRoot string) (int, error) {
 		if json.Unmarshal(v, &cwd) != nil || !paths.IsUnder(cwd, oldRoot) || len(cwd) < len(oldTrim) {
 			return raw, false
 		}
-		o.Set("cwd", encStr(newTrim+cwd[len(oldTrim):]))
+		nc := newTrim + cwd[len(oldTrim):]
+		if nc == "" {
+			nc = newRoot
+		}
+		o.Set("cwd", encStr(nc))
 		return append(orderedjson.Encode(o, ""), eol...), true
 	}
 
 	// Dry scan.
 	found := false
-	if err := eachLine(in, func(raw []byte) error {
+	in, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	err = eachLine(in, func(raw []byte) error {
 		if _, ok := rewrite(raw); ok {
 			found = true
 		}
 		return nil
-	}); err != nil {
+	})
+	in.Close()
+	if err != nil {
 		return 0, err
 	}
 	if !found {
 		return 0, nil
 	}
-	if _, err := in.Seek(0, io.SeekStart); err != nil {
-		return 0, err
-	}
 	err = atomicWrite(path, func(w io.Writer) error {
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
 		return eachLine(in, func(raw []byte) error {
 			out, ok := rewrite(raw)
 			if ok {

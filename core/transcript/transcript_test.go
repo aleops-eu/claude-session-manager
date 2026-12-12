@@ -163,3 +163,66 @@ func TestAppendCustomTitle(t *testing.T) {
 		t.Fatalf("%q", m.CustomTitle)
 	}
 }
+
+func TestReadMeta_FirstPromptSkipsWrappers(t *testing.T) {
+	p := writeLines(t, `{"type":"user","sessionId":"s","message":{"role":"user","content":[{"type":"tool_result","content":"x"}]}}
+{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+{"type":"user","message":{"role":"user","content":"<local-command-stdout>ok</local-command-stdout>"}}
+{"type":"user","message":{"role":"user","content":"<system-reminder>r</system-reminder>"}}
+{"type":"user","message":{"role":"user","content":"<user-prompt-submit-hook>h"}}
+{"type":"user","message":{"role":"user","content":"Caveat: foo"}}
+{"type":"user","message":{"role":"user","content":"   "}}
+{"type":"user","isSidechain":true,"message":{"role":"user","content":"sub prompt"}}
+{"type":"user","message":{"role":"user","content":"  the real prompt "}}
+`)
+	m, _ := ReadMeta(p)
+	if m.FirstPrompt != "the real prompt" {
+		t.Fatalf("%q", m.FirstPrompt)
+	}
+	if m.Messages != 8 { // sidechain excluded
+		t.Fatalf("messages %d", m.Messages)
+	}
+}
+
+func TestRewriteCwdPrefix_LongLine(t *testing.T) {
+	long := `{"type":"user","pad":"` + strings.Repeat("y", 100<<10) + `"}`
+	longCwd := `{"cwd":"/p/acme/x","pad":"` + strings.Repeat("z", 100<<10) + `"}`
+	p := writeLines(t, long+"\n"+longCwd+"\n")
+	n, err := RewriteCwdPrefix(p, "/p/acme", "/q")
+	got, _ := os.ReadFile(p)
+	want := long + "\n" + strings.Replace(longCwd, "/p/acme/x", "/q/x", 1) + "\n"
+	if err != nil || n != 1 || string(got) != want {
+		t.Fatal(err, n, len(got), len(want))
+	}
+}
+
+func TestRewriteCwdPrefix_BrokenLastLineNoNewline(t *testing.T) {
+	src := `{"cwd":"/p/acme"}` + "\n" + `{"type":"user","cw`
+	p := writeLines(t, src)
+	n, _ := RewriteCwdPrefix(p, "/p/acme", "/q")
+	got, _ := os.ReadFile(p)
+	if n != 1 || string(got) != `{"cwd":"/q"}`+"\n"+`{"type":"user","cw` {
+		t.Fatalf("%d %q", n, got)
+	}
+}
+
+func TestRewriteCwdPrefix_RootNewRoot(t *testing.T) {
+	p := writeLines(t, `{"cwd":"/p/acme"}`+"\n"+`{"cwd":"/p/acme/a"}`+"\n")
+	n, _ := RewriteCwdPrefix(p, "/p/acme", "/")
+	got, _ := os.ReadFile(p)
+	if n != 2 || string(got) != `{"cwd":"/"}`+"\n"+`{"cwd":"/a"}`+"\n" {
+		t.Fatalf("%d %q", n, got)
+	}
+}
+
+func TestAppendCustomTitle_NoTrailingNewline(t *testing.T) {
+	p := writeLines(t, `{"type":"user","sessionId":"s"}`)
+	if err := AppendCustomTitle(p, "s", "t<&>"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(p)
+	want := `{"type":"user","sessionId":"s"}` + "\n" + `{"type":"custom-title","customTitle":"t<&>","sessionId":"s"}` + "\n"
+	if string(got) != want {
+		t.Fatalf("%q", got)
+	}
+}
