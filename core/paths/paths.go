@@ -158,3 +158,98 @@ func SamePathKey(p string) string {
 func IsUnderFS(child, parent string) bool {
 	return isUnder(SamePathKey(child), SamePathKey(parent), filepath.Separator, false)
 }
+
+// looksWindows reports whether s is a Windows absolute path (drive letter or
+// UNC). Such strings are never absolute on Unix, so recorded Windows paths
+// can be handled on any OS.
+func looksWindows(s string) bool {
+	if strings.HasPrefix(s, `\\`) {
+		return true
+	}
+	return len(s) >= 2 && s[1] == ':' && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z'))
+}
+
+func windowsStyle(strs ...string) bool {
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	for _, s := range strs {
+		if looksWindows(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// SwapPrefix replaces the leading oldRoot of the recorded path p with newRoot
+// when p equals oldRoot or is inside it (lexically, on the exact spelling;
+// for Windows paths '/' and '\' are equivalent and case is ignored). The part
+// of p after the prefix is kept byte for byte. For Windows paths the new
+// prefix takes the separator style of p: all '/' gives '/', all '\' gives '\'.
+func SwapPrefix(p, oldRoot, newRoot string) (string, bool) {
+	win := windowsStyle(p, oldRoot)
+	isSep := func(c byte) bool { return c == '/' || (win && c == '\\') }
+	trim := func(s string) string {
+		for len(s) > 0 && isSep(s[len(s)-1]) {
+			s = s[:len(s)-1]
+		}
+		return s
+	}
+	oldTrim, newTrim := trim(oldRoot), trim(newRoot)
+	if len(p) < len(oldTrim) {
+		return p, false
+	}
+	for i := 0; i < len(oldTrim); i++ {
+		a, b := p[i], oldTrim[i]
+		if isSep(a) && isSep(b) {
+			continue
+		}
+		if win {
+			a, b = lowerASCII(a), lowerASCII(b)
+		}
+		if a != b {
+			return p, false
+		}
+	}
+	rest := p[len(oldTrim):]
+	if rest != "" && !isSep(rest[0]) {
+		return p, false
+	}
+	if trim(rest) == "" {
+		rest = ""
+	}
+	np := newTrim + rest
+	if rest == "" && (newTrim == "" || newTrim[len(newTrim)-1] == ':') {
+		np = newRoot // a root such as "/" or `D:\`
+	}
+	if win {
+		hasF, hasB := strings.Contains(p, "/"), strings.Contains(p, `\`)
+		head := len(np) - len(rest)
+		switch {
+		case hasF && !hasB:
+			np = strings.ReplaceAll(np[:head], `\`, "/") + rest
+		case hasB && !hasF:
+			np = strings.ReplaceAll(np[:head], "/", `\`) + rest
+		}
+	}
+	return np, true
+}
+
+func lowerASCII(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + 'a' - 'A'
+	}
+	return c
+}
+
+// LexicalKey returns a comparison key for a recorded path string: trailing
+// separators removed; for Windows paths '\' becomes '/' and case is folded.
+func LexicalKey(p string) string {
+	if windowsStyle(p) {
+		p = strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
+	}
+	for len(p) > 1 && strings.HasSuffix(p, "/") && !strings.HasSuffix(p, ":/") {
+		p = p[:len(p)-1]
+	}
+	return p
+}

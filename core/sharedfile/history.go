@@ -3,7 +3,6 @@ package sharedfile
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 
 	"github.com/alexleyn/csm/core/internal/orderedjson"
 	"github.com/alexleyn/csm/core/paths"
@@ -108,19 +107,8 @@ func rewriteProject(raw []byte, ids map[string]bool, oldRoot, newRoot string) []
 	return append(orderedjson.Encode(o, ""), eol...)
 }
 
-// replaceRoot swaps the oldRoot prefix of p for newRoot when p is under oldRoot.
+// replaceRoot swaps the oldRoot prefix of p for newRoot when p is under oldRoot,
+// keeping p's separator style (see paths.SwapPrefix).
 func replaceRoot(p, oldRoot, newRoot string) (string, bool) {
-	oldTrim := strings.TrimRight(oldRoot, `/\`)
-	newTrim := strings.TrimRight(newRoot, `/\`)
-	if oldTrim == "" {
-		oldTrim, newTrim = oldRoot, newRoot
-	}
-	if !paths.IsUnder(p, oldRoot) || len(p) < len(oldTrim) {
-		return p, false
-	}
-	np := newTrim + p[len(oldTrim):]
-	if np == "" {
-		np = newRoot
-	}
-	return np, true
+	return paths.SwapPrefix(p, oldRoot, newRoot)
 }

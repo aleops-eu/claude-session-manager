@@ -208,14 +208,24 @@ func sessionsUnder(env Env, s session.Session) []session.Session {
 	return append([]session.Session{s}, others...)
 }
 
-// swapRoot replaces the oldRoot prefix of p (which is under oldRoot) with newRoot.
+// swapRoot replaces the oldRoot prefix of p (which is under oldRoot) with
+// newRoot, keeping p's separator style. If p does not spell oldRoot
+// literally (e.g. a case or symlink variant), the part of p below its own
+// matching ancestor is appended to newRoot.
 func swapRoot(p, oldRoot, newRoot string) string {
-	oldTrim := strings.TrimRight(oldRoot, `/\`)
-	newTrim := strings.TrimRight(newRoot, `/\`)
-	if oldTrim == "" || newTrim == "" {
-		oldTrim, newTrim = oldRoot, newRoot
+	if np, ok := paths.SwapPrefix(p, oldRoot, newRoot); ok {
+		return np
 	}
-	return newTrim + p[len(oldTrim):]
+	if rel, err := filepath.Rel(paths.SamePathKey(oldRoot), paths.SamePathKey(p)); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		// rel is case-folded on some platforms; take the same number of
+		// trailing components from p's own spelling.
+		n := len(strings.Split(rel, string(filepath.Separator)))
+		parts := strings.Split(filepath.Clean(p), string(filepath.Separator))
+		if n <= len(parts) {
+			return filepath.Join(append([]string{newRoot}, parts[len(parts)-n:]...)...)
+		}
+	}
+	return newRoot
 }
 
 // folderBlockers checks the folder side of a move against the disk. It is run

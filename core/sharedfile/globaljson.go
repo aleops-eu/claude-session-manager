@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/alexleyn/csm/core/internal/orderedjson"
+	"github.com/alexleyn/csm/core/paths"
 )
 
 // RenameProjectKeys renames keys of "projects" located under oldRoot to newRoot,
@@ -33,15 +34,17 @@ func RenameProjectKeys(path, oldRoot, newRoot string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		have := map[string]bool{}
+		// Collisions are detected separator- and (for Windows paths)
+		// case-insensitively, as Claude Code would treat them as one project.
+		have := map[string]string{}
 		for _, k := range keys {
-			have[k] = true
+			have[paths.LexicalKey(k)] = k
 		}
 		type pair struct{ from, to string }
 		var todo []pair
 		for _, k := range keys {
 			if nk, ok := replaceRoot(k, oldRoot, newRoot); ok && nk != k {
-				if have[nk] {
+				if other, ok := have[paths.LexicalKey(nk)]; ok && other != k {
 					return nil, ErrKeyExists
 				}
 				todo = append(todo, pair{k, nk})

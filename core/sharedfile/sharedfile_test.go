@@ -191,3 +191,48 @@ func TestRenameProjectKeys_Symlink(t *testing.T) {
 		t.Fatalf("target not updated: %q", got)
 	}
 }
+
+func TestRewriteHistoryProjectWindows(t *testing.T) {
+	src := `{"project":"C:\\Users\\a\\old","sessionId":"A"}` + "\n" +
+		`{"project":"C:/Users/a/old/sub","sessionId":"A"}` + "\n" +
+		`{"project":"C:\\Users\\a\\oldX","sessionId":"A"}` + "\n"
+	p := write(t, src, 0o644)
+	if err := RewriteHistoryProject(p, map[string]bool{"A": true}, `C:\Users\a\old`, `D:\work\new`); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"project":"D:\\work\\new","sessionId":"A"}` + "\n" +
+		`{"project":"D:/work/new/sub","sessionId":"A"}` + "\n" +
+		`{"project":"C:\\Users\\a\\oldX","sessionId":"A"}` + "\n"
+	if got := read(t, p); got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestRenameProjectKeysWindows(t *testing.T) {
+	src := "{\n  \"projects\": {\n    \"C:/Users/a/old\": {},\n    \"C:/Users/a/old/sub\": {},\n    \"C:\\\\Users\\\\a\\\\old\\\\bs\": {}\n  }\n}\n"
+	p := write(t, src, 0o600)
+	renamed, err := RenameProjectKeys(p, `C:\Users\a\old`, `D:\work\new`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(renamed) != 3 || renamed[0] != "D:/work/new" || renamed[1] != "D:/work/new/sub" || renamed[2] != `D:\work\new\bs` {
+		t.Fatalf("renamed %q", renamed)
+	}
+	want := "{\n  \"projects\": {\n    \"D:/work/new\": {},\n    \"D:/work/new/sub\": {},\n    \"D:\\\\work\\\\new\\\\bs\": {}\n  }\n}\n"
+	if got := read(t, p); got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestRenameProjectKeysWindowsConflict(t *testing.T) {
+	for _, existing := range []string{`d:/WORK/new`, `D:\\work\\new`} {
+		src := "{\n  \"projects\": {\n    \"C:/Users/a/old\": {},\n    \"" + existing + "\": {}\n  }\n}\n"
+		p := write(t, src, 0o600)
+		if _, err := RenameProjectKeys(p, `C:\Users\a\old`, `D:\work\new`); !errors.Is(err, ErrKeyExists) {
+			t.Errorf("%s: err=%v, want ErrKeyExists", existing, err)
+		}
+		if read(t, p) != src {
+			t.Errorf("%s: file changed", existing)
+		}
+	}
+}

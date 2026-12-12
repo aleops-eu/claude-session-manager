@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/alexleyn/csm/core/internal/orderedjson"
 	"github.com/alexleyn/csm/core/paths"
@@ -93,12 +92,6 @@ func encStr(s string) json.RawMessage {
 // newRoot. Only changed lines are re-encoded; all other bytes are preserved.
 func RewriteCwdPrefix(path, oldRoot, newRoot string) (int, error) {
 	changed := 0
-	oldTrim := strings.TrimRight(oldRoot, `/\`)
-	newTrim := strings.TrimRight(newRoot, `/\`)
-	if oldTrim == "" { // root dir itself: keep as-is
-		oldTrim = oldRoot
-		newTrim = newRoot
-	}
 	// First pass: decide whether anything changes, to avoid touching the file.
 	rewrite := func(raw []byte) ([]byte, bool) {
 		body, eol := splitEOL(raw)
@@ -114,12 +107,12 @@ func RewriteCwdPrefix(path, oldRoot, newRoot string) (int, error) {
 			return raw, false
 		}
 		var cwd string
-		if json.Unmarshal(v, &cwd) != nil || !paths.IsUnder(cwd, oldRoot) || len(cwd) < len(oldTrim) {
+		if json.Unmarshal(v, &cwd) != nil {
 			return raw, false
 		}
-		nc := newTrim + cwd[len(oldTrim):]
-		if nc == "" {
-			nc = newRoot
+		nc, ok := paths.SwapPrefix(cwd, oldRoot, newRoot)
+		if !ok {
+			return raw, false
 		}
 		o.Set("cwd", encStr(nc))
 		return append(orderedjson.Encode(o, ""), eol...), true

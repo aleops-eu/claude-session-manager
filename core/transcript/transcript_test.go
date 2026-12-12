@@ -226,3 +226,21 @@ func TestAppendCustomTitle_NoTrailingNewline(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestRewriteCwdPrefix_Windows(t *testing.T) {
+	src := `{"cwd":"C:\\Users\\a\\old"}` + "\n" +
+		`{"cwd":"C:/Users/a/old/sub"}` + "\n" +
+		`{"cwd":"C:\\Users\\a\\oldX"}` + "\n"
+	p := writeLines(t, src)
+	n, err := RewriteCwdPrefix(p, `C:\Users\a\old`, `D:\work\new`)
+	if err != nil || n != 2 {
+		t.Fatalf("%v %d", err, n)
+	}
+	want := `{"cwd":"D:\\work\\new"}` + "\n" +
+		`{"cwd":"D:/work/new/sub"}` + "\n" +
+		`{"cwd":"C:\\Users\\a\\oldX"}` + "\n"
+	got, _ := os.ReadFile(p)
+	if string(got) != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}
