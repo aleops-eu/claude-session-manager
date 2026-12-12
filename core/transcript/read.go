@@ -13,15 +13,19 @@ import (
 
 // Meta is metadata extracted from a session transcript.
 type Meta struct {
-	SessionID, CustomTitle, AITitle, FirstPrompt string
-	Cwds                                         []string // unique, in order of appearance
-	Models                                       []string // without "<synthetic>", in order of appearance
-	LastModel                                    string
-	Created, Modified                            time.Time
-	Messages                                     int
-	GitBranch                                    string
-	Version                                      string
-	Recognized                                   bool
+	SessionID   string    `json:"sessionId"`
+	CustomTitle string    `json:"customTitle"`
+	AITitle     string    `json:"aiTitle"`
+	FirstPrompt string    `json:"firstPrompt"`
+	Cwds        []string  `json:"cwds"`   // unique, in order of appearance
+	Models      []string  `json:"models"` // without "<synthetic>", in order of appearance
+	LastModel   string    `json:"lastModel"`
+	Created     time.Time `json:"created"`
+	Modified    time.Time `json:"modified"`
+	Messages    int       `json:"messages"`
+	GitBranch   string    `json:"gitBranch"`
+	Version     string    `json:"version"`
+	Recognized  bool      `json:"recognized"`
 }
 
 type line struct {

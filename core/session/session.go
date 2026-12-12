@@ -16,18 +16,18 @@ import (
 
 // Session is one Claude Code session transcript plus derived data.
 type Session struct {
-	ID          string
-	ProjectDir  string // projects/<enc>
-	File        string
-	Root        string // "" if unknown
-	Meta        transcript.Meta
-	Name        string // custom title, then AI title, else ""
-	HasGit      bool
-	RootMissing bool
-	Running     bool
-	PID         int
-	Size        int64    // transcript plus all existing tail paths
-	TailPaths   []string // existing: <uuid>/, file-history/<uuid>, session-env/<uuid>, debug/<uuid>.txt
+	ID          string          `json:"id"`
+	ProjectDir  string          `json:"projectDir"` // projects/<enc>
+	File        string          `json:"file"`
+	Root        string          `json:"root"` // "" if unknown
+	Meta        transcript.Meta `json:"meta"`
+	Name        string          `json:"name"` // custom title, then AI title, else ""
+	HasGit      bool            `json:"hasGit"`
+	RootMissing bool            `json:"rootMissing"`
+	Running     bool            `json:"running"`
+	PID         int             `json:"pid"`
+	Size        int64           `json:"size"`      // transcript plus all existing tail paths
+	TailPaths   []string        `json:"tailPaths"` // existing: <uuid>/, file-history/<uuid>, session-env/<uuid>, debug/<uuid>.txt
 }
 
 type candidate struct {
