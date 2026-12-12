@@ -24,11 +24,11 @@ import (
 
 // User-facing warnings of a move.
 const (
-	warnWorktree        = "будет выполнен git worktree repair"
-	warnRewind          = "снимки /rewind до переноса могут не восстановиться"
-	warnGlobalJSON      = "закройте сессии Claude Code и повторите: настройки проекта в ~/.claude.json остались на старом пути"
-	warnGlobalKeyExists = "настройки проекта в ~/.claude.json остались на старом пути: для нового пути там уже есть запись"
-	warnGitRepairPrefix = "git worktree repair завершился с ошибкой: "
+	warnWorktree        = "git worktree repair will be run"
+	warnRewind          = "/rewind snapshots taken before the move may not restore"
+	warnGlobalJSON      = "close Claude Code sessions and retry: project settings in ~/.claude.json remain on the old path"
+	warnGlobalKeyExists = "project settings in ~/.claude.json remain on the old path: the new path already has an entry there"
+	warnGitRepairPrefix = "git worktree repair failed: "
 )
 
 // verifyDelay is how long to wait before checking that ~/.claude.json kept
@@ -100,7 +100,7 @@ func PlanMoveInto(env Env, ids []string, parent string) ([]Plan, error) {
 	plans := make([]Plan, 0, len(tops))
 	names := map[string]int{}
 	for _, s := range tops {
-		dest := parent
+		dest := "" // a session without a known root gets a blocked plan
 		if s.Root != "" {
 			dest = filepath.Join(parent, filepath.Base(s.Root))
 			names[foldName(filepath.Base(s.Root))]++
@@ -150,19 +150,21 @@ func foldName(s string) string {
 
 func planMove(env Env, s session.Session, newRoot string, selected map[string]bool) (Plan, error) {
 	p := Plan{Op: "move", Target: s, Root: s.Root}
-	if strings.TrimSpace(newRoot) == "" {
-		return p, fmt.Errorf("destination is empty")
+	if strings.TrimSpace(newRoot) != "" {
+		abs, err := filepath.Abs(newRoot)
+		if err != nil {
+			return p, err
+		}
+		p.NewRoot = abs
 	}
-	abs, err := filepath.Abs(newRoot)
-	if err != nil {
-		return p, err
-	}
-	p.NewRoot = abs
 	if s.Root == "" {
 		p.Affected = []Affected{{Session: s, Locked: true}}
 		p.Blockers = append(p.Blockers, Blocker{s.ID, "project folder is unknown"})
 		p.Blockers = append(p.Blockers, CommonBlockers(env, []session.Session{s})...)
 		return p, nil
+	}
+	if p.NewRoot == "" {
+		return p, fmt.Errorf("destination is empty")
 	}
 	for _, a := range sessionsUnder(env, s) {
 		p.Affected = append(p.Affected, Affected{Session: a, NewRoot: swapRoot(a.Root, s.Root, p.NewRoot), Locked: selected[a.ID]})
@@ -458,16 +460,27 @@ func (tx *moveTx) run(files []string, moves []dirMove, ids map[string]bool) erro
 			return err
 		}
 	}
+	// Files shared with running Claude Code processes are undone by the
+	// reverse transform, never by restoring bytes: other sessions may have
+	// written to them in the meantime.
 	if hist := tx.env.Cfg.HistoryFile(); tx.stored[hist] != "" {
-		tx.push(hist+" is rewritten to the new path", func() error { return tx.restoreShared(hist) })
+		tx.push(hist+" has project paths of the moved sessions rewritten to the new path",
+			func() error { return sharedfile.RewriteHistoryProject(hist, ids, tx.newRoot, tx.root) })
 		if err := sharedfile.RewriteHistoryProject(hist, ids, tx.root, tx.newRoot); err != nil {
 			return fmt.Errorf("history: %w", err)
 		}
 	}
 	if g := tx.env.Cfg.GlobalJSON; tx.stored[g] != "" {
-		tx.push(g+" has the project keys renamed", func() error { return tx.restoreShared(g) })
-		if w := moveGlobalKeys(g, tx.root, tx.newRoot); w != "" {
+		renamed, w := moveGlobalKeys(g, tx.root, tx.newRoot)
+		if w != "" {
 			tx.warnings = append(tx.warnings, w)
+		}
+		if len(renamed) > 0 {
+			tx.push(fmt.Sprintf("%s has project keys renamed to the new path (%s)", g, strings.Join(renamed, ", ")),
+				func() error {
+					_, err := sharedfile.RenameProjectKeys(g, tx.newRoot, tx.root)
+					return err // no keys left to rename is fine (nil)
+				})
 		}
 	}
 	if crossDev {
@@ -749,41 +762,40 @@ func (tx *moveTx) restoreFile(orig string) error {
 	return werr
 }
 
-// restoreShared puts the backed-up bytes of a file shared with Claude Code back.
-func (tx *moveTx) restoreShared(orig string) error {
-	data, err := os.ReadFile(tx.stored[orig])
-	if err != nil {
-		return err
-	}
-	return sharedfile.GuardedRewrite(orig, func([]byte) ([]byte, error) { return data, nil })
-}
-
 // moveGlobalKeys renames the project keys in ~/.claude.json and checks after
 // verifyDelay that they stuck (a running Claude Code may write its copy back);
-// it retries once. A non-empty result is a warning, never a failure.
-func moveGlobalKeys(path, oldRoot, newRoot string) string {
+// it retries once. It returns the keys it renamed (for undo) and a warning,
+// never a failure.
+func moveGlobalKeys(path, oldRoot, newRoot string) (renamedKeys []string, warning string) {
 	var want []string
+	var lastErr error
 	for try := 0; try < 2; try++ {
 		renamed, err := sharedfile.RenameProjectKeys(path, oldRoot, newRoot)
 		switch {
 		case errors.Is(err, sharedfile.ErrKeyExists):
 			if try == 0 || len(want) == 0 {
-				return warnGlobalKeyExists
+				return want, warnGlobalKeyExists
 			}
 			// On the retry this means the first rename partly survived.
 		case err != nil:
+			lastErr = err
 			continue
 		}
 		want = appendNew(want, renamed)
 		if len(want) == 0 {
-			return "" // no settings stored for this folder
+			return nil, "" // no settings stored for this folder
 		}
 		time.Sleep(verifyDelay)
-		if ok, err := verifyProjectKeys(path, want); err == nil && ok {
-			return ""
+		ok, err := verifyProjectKeys(path, want)
+		if err == nil && ok {
+			return want, ""
 		}
+		lastErr = err
 	}
-	return warnGlobalJSON
+	if lastErr != nil {
+		return want, warnGlobalJSON + " (" + lastErr.Error() + ")"
+	}
+	return want, warnGlobalJSON
 }
 
 func appendNew(dst, src []string) []string {

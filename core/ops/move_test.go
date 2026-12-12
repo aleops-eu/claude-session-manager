@@ -768,3 +768,63 @@ func TestMove_PathWithSpacesAndUnicode(t *testing.T) {
 		t.Errorf("history = %s", h)
 	}
 }
+
+// Shared files are undone by reverse transforms, so what other Claude Code
+// sessions wrote during the move survives a rollback.
+func TestMove_RollbackKeepsConcurrentSharedWrites(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	sub := nested(t, root, "admin")
+	a := f.AddSession(root, testfix.SessionOpts{})
+	b := f.AddSession(sub, testfix.SessionOpts{})
+	f.WriteHistory(
+		fmt.Sprintf(`{"display":"a","project":%q,"sessionId":%q}`, root, a),
+		fmt.Sprintf(`{"display":"b","project":%q,"sessionId":%q}`, sub, b))
+	f.WriteGlobalJSON(fmt.Sprintf("{\n  \"numStartups\": 3,\n  \"projects\": {\n    %q: {\n      \"t\": 1\n    },\n    %q: {}\n  }\n}\n", root, sub))
+	env := newEnv(t, f)
+	p, _ := PlanMove(env, a, filepath.Join(destDir(t), "acme"))
+	stubCrossDevice(t)
+	foreign := `{"display":"other","project":"/elsewhere","sessionId":"ffffffff-0000-4000-8000-000000000000"}` + "\n"
+	old := moveToTrash
+	moveToTrash = func(string) error {
+		// Another Claude Code session writes while the move is in flight.
+		hf, err := os.OpenFile(f.Config().HistoryFile(), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hf.WriteString(foreign)
+		hf.Close()
+		g := mustRead(t, f.Config().GlobalJSON)
+		os.WriteFile(f.Config().GlobalJSON, []byte(strings.Replace(g, `"numStartups": 3`, `"numStartups": 4`, 1)), 0o644)
+		return fmt.Errorf("no trash")
+	}
+	t.Cleanup(func() { moveToTrash = old })
+	if _, err := ApplyMove(env, p, consentAll(p)); err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("err = %v", err)
+	}
+	present(t, root)
+	gone(t, p.NewRoot)
+	h := mustRead(t, f.Config().HistoryFile())
+	if !strings.HasSuffix(h, foreign) {
+		t.Errorf("foreign history line lost: %s", h)
+	}
+	if !strings.Contains(h, `"project":`+jsonStr(root)+`,"sessionId":"`+a) ||
+		!strings.Contains(h, `"project":`+jsonStr(sub)+`,"sessionId":"`+b) || strings.Contains(h, p.NewRoot) {
+		t.Errorf("history not back on the old path: %s", h)
+	}
+	g := mustRead(t, f.Config().GlobalJSON)
+	want := fmt.Sprintf("{\n  \"numStartups\": 4,\n  \"projects\": {\n    %q: {\n      \"t\": 1\n    },\n    %q: {}\n  }\n}\n", root, sub)
+	if g != want {
+		t.Errorf(".claude.json = %s\nwant %s", g, want)
+	}
+}
+
+func TestMoveInto_UnknownRootHasNoNewRoot(t *testing.T) {
+	f := testfix.New(t)
+	a := f.AddSession(f.ProjectRoot("nocwd"), testfix.SessionOpts{NoCwd: true})
+	env := newEnv(t, f)
+	plans, err := PlanMoveInto(env, []string{a}, destDir(t))
+	if err != nil || len(plans) != 1 || plans[0].NewRoot != "" || len(plans[0].Blockers) == 0 {
+		t.Fatalf("err=%v plans=%+v", err, plans)
+	}
+}
