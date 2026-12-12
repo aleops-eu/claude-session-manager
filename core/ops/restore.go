@@ -7,11 +7,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
+	"time"
 
 	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/paths"
+	"github.com/alexleyn/csm/core/session"
 	"github.com/alexleyn/csm/core/sharedfile"
-	"time"
 )
 
 func warnTrashed(root string) string {
@@ -33,7 +36,7 @@ func PlanRestore(env Env, id string) (Plan, error) {
 	}
 	p := Plan{Op: "restore-" + m.Op, BackupID: id}
 	block := func(reason string) { p.Blockers = append(p.Blockers, Blocker{Reason: reason}) }
-	if !m.RestoredAt.IsZero() {
+	if m.RestoredAt != nil {
 		block("this backup was already restored on " + m.RestoredAt.Format("2006-01-02 15:04"))
 		return p, nil
 	}
@@ -87,7 +90,7 @@ func ApplyRestore(env Env, p Plan) error {
 	if err != nil {
 		return fmt.Errorf("backup %s: %w", p.BackupID, err)
 	}
-	if !m.RestoredAt.IsZero() {
+	if m.RestoredAt != nil {
 		return fmt.Errorf("%w: backup already restored", ErrBlocked)
 	}
 	switch m.Op {
@@ -118,9 +121,43 @@ func applyRestoreMove(env Env, m *backup.Manifest) error {
 }
 
 func markRestored(env Env, m *backup.Manifest) error {
-	m.RestoredAt = time.Now()
+	now := time.Now()
+	m.RestoredAt = &now
 	if err := m.Save(env.ToolDir); err != nil {
 		return fmt.Errorf("restored, but saving the manifest failed: %w", err)
+	}
+	return nil
+}
+
+// manifestSessionIDs derives the session ids a backup refers to.
+func manifestSessionIDs(m *backup.Manifest) map[string]bool {
+	ids := map[string]bool{}
+	for _, e := range m.Entries {
+		ids[strings.TrimSuffix(filepath.Base(e.Orig), ".jsonl")] = true
+	}
+	if m.Move != nil {
+		for _, id := range m.Move.SessionIDs {
+			ids[id] = true
+		}
+	}
+	return ids
+}
+
+// recheckManifestRunning blocks when any session of the backup is running.
+func recheckManifestRunning(env Env, m *backup.Manifest) error {
+	run, err := session.RunningSessions(env.Cfg)
+	if err != nil {
+		return err
+	}
+	var bs []Blocker
+	for id := range manifestSessionIDs(m) {
+		if pid, ok := run[id]; ok {
+			bs = append(bs, Blocker{id, fmt.Sprintf("session is running (pid %d)", pid)})
+		}
+	}
+	if len(bs) > 0 {
+		sort.Slice(bs, func(i, j int) bool { return bs[i].SessionID < bs[j].SessionID })
+		return blockedErr(bs)
 	}
 	return nil
 }
@@ -134,63 +171,103 @@ func applyRestoreFiles(env Env, m *backup.Manifest) error {
 			return fmt.Errorf("%w: %s already exists", ErrBlocked, e.Orig)
 		}
 	}
-	// Running sessions whose files are being restored.
-	var ss = env.Sessions[:0:0]
-	ids := map[string]bool{}
-	for _, e := range m.Entries {
-		for _, s := range env.Sessions {
-			if filepath.Base(e.Orig) == s.ID+".jsonl" || filepath.Base(e.Orig) == s.ID {
-				if !ids[s.ID] {
-					ids[s.ID] = true
-					ss = append(ss, s)
-				}
-			}
-		}
-	}
-	if err := recheckRunning(env, ss); err != nil {
+	if err := recheckManifestRunning(env, m); err != nil {
 		return err
 	}
 	dir := filepath.Join(env.ToolDir, "backups", m.ID)
-	var done []string
-	undo := func() {
-		for i := len(done) - 1; i >= 0; i-- {
-			_ = os.RemoveAll(done[i])
+	var created []string // paths created by this run, in creation order
+	fail := func(cause error) error {
+		errs := []error{cause}
+		for i := len(created) - 1; i >= 0; i-- {
+			if err := os.RemoveAll(created[i]); err != nil {
+				errs = append(errs, fmt.Errorf("rollback: leftover %s: %w", created[i], err))
+			}
 		}
+		return errors.Join(errs...)
 	}
 	for _, e := range m.Entries {
-		if err := mkParents(env, filepath.Dir(e.Orig)); err != nil {
-			undo()
-			return err
+		made, err := mkParents(env, filepath.Dir(e.Orig))
+		created = append(created, made...)
+		if err != nil {
+			return fail(err)
 		}
-		if err := copyNode(filepath.Join(dir, e.Stored), e.Orig); err != nil {
-			_ = os.RemoveAll(e.Orig)
-			undo()
-			return fmt.Errorf("restore %s: %w", e.Orig, err)
+		if err := restoreEntry(filepath.Join(dir, e.Stored), e.Orig, &created); err != nil {
+			return fail(fmt.Errorf("restore %s: %w", e.Orig, err))
 		}
-		done = append(done, e.Orig)
 	}
 	if len(m.HistoryLines) > 0 {
-		if err := appendHistory(env.Cfg.HistoryFile(), m.HistoryLines); err != nil {
-			undo()
-			return fmt.Errorf("history: %w", err)
+		madeHist, err := appendHistory(env.Cfg.HistoryFile(), m.HistoryLines)
+		if madeHist {
+			created = append(created, env.Cfg.HistoryFile())
+		}
+		if err != nil {
+			return fail(fmt.Errorf("history: %w", err))
 		}
 	}
 	return markRestored(env, m)
 }
 
-// mkParents creates missing directories up to dir with mode 0700.
-func mkParents(env Env, dir string) error {
-	if !paths.IsUnder(dir, env.Cfg.ConfigDir) {
-		return nil
+// restoreEntry copies src to dst, creating dst exclusively: an existing dst is
+// never touched. dst is appended to created once this call owns it.
+func restoreEntry(src, dst string, created *[]string) error {
+	st, err := os.Lstat(src)
+	if err != nil {
+		return err
 	}
-	return os.MkdirAll(dir, 0o700)
+	if st.IsDir() && st.Mode()&os.ModeSymlink == 0 {
+		if err := os.Mkdir(dst, 0o700); err != nil {
+			return err
+		}
+		*created = append(*created, dst)
+		return copyContents(src, dst)
+	}
+	err = copyNode(src, dst)
+	if err != nil && errors.Is(err, fs.ErrExist) {
+		return err // dst belongs to someone else
+	}
+	// Partial files from a failed copy are ours; add so rollback removes them.
+	*created = append(*created, dst)
+	return err
 }
 
-func appendHistory(path string, lines []byte) error {
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return os.WriteFile(path, lines, 0o600)
+// mkParents creates missing directories up to dir (0700 under the config
+// dir) and returns the ones it created, outermost first.
+func mkParents(env Env, dir string) ([]string, error) {
+	if !paths.IsUnder(dir, env.Cfg.ConfigDir) {
+		return nil, nil
 	}
-	return sharedfile.GuardedRewrite(path, func(old []byte) ([]byte, error) {
+	var missing []string
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); err == nil || !paths.IsUnder(d, env.Cfg.ConfigDir) {
+			break
+		}
+		missing = append(missing, d)
+	}
+	var made []string
+	for i := len(missing) - 1; i >= 0; i-- {
+		if err := os.Mkdir(missing[i], 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return made, err
+		} else if err == nil {
+			made = append(made, missing[i])
+		}
+	}
+	return made, nil
+}
+
+// appendHistory appends lines to path; created reports that this call made the file.
+func appendHistory(path string, lines []byte) (created bool, err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		_, werr := f.Write(lines)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		return true, werr
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return false, err
+	}
+	return false, sharedfile.GuardedRewrite(path, func(old []byte) ([]byte, error) {
 		out := append([]byte(nil), old...)
 		if len(out) > 0 && !bytes.HasSuffix(out, []byte("\n")) {
 			out = append(out, '\n')

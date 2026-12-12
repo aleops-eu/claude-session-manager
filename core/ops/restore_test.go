@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,7 +57,7 @@ func TestRestore_Delete(t *testing.T) {
 	}
 	sameSnapshot(t, "after restore", before, snapshot(t, f.Config().ConfigDir))
 	ld, _ := backup.Load(env.ToolDir, m.ID)
-	if ld.RestoredAt.IsZero() {
+	if ld.RestoredAt == nil {
 		t.Error("manifest not marked restored")
 	}
 	rp2, err := PlanRestore(env, m.ID)
@@ -155,7 +156,7 @@ func TestRestore_Move(t *testing.T) {
 		t.Errorf("roots %q %q", ss[a].Root, ss[b].Root)
 	}
 	ld, _ := backup.Load(env.ToolDir, m.ID)
-	if ld.RestoredAt.IsZero() {
+	if ld.RestoredAt == nil {
 		t.Error("manifest not marked restored")
 	}
 }
@@ -228,4 +229,55 @@ func TestRestore_RefusesOutsideConfig(t *testing.T) {
 		t.Error("expected refusal")
 	}
 	gone(t, out)
+}
+
+func TestRestore_RunningSessionBlocksWithFreshEnv(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	a := f.AddSession(root, testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, _ := PlanDelete(env, []string{a})
+	m, err := ApplyDelete(env, p, consentAll(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env = rescan(t, env, f) // the deleted session is absent from the fresh scan
+	rp, err := PlanRestore(env, m.ID)
+	if err != nil || len(rp.Blockers) != 0 {
+		t.Fatal(err, rp.Blockers)
+	}
+	f.AddRunning(os.Getpid(), a, root)
+	err = ApplyRestore(env, rp)
+	if !errors.Is(err, ErrBlocked) {
+		t.Fatalf("err = %v", err)
+	}
+	present(t, filepath.Join(env.ToolDir, "backups", m.ID, "manifest.json"))
+}
+
+func TestRestore_PartialFailureRollsBack(t *testing.T) {
+	f := testfix.New(t)
+	env := newEnv(t, f)
+	cfg := f.Config()
+	bdir := filepath.Join(env.ToolDir, "backups", "p1", "files")
+	os.MkdirAll(bdir, 0o755)
+	os.WriteFile(filepath.Join(bdir, "one"), []byte("1"), 0o600)
+	o1 := filepath.Join(cfg.ConfigDir, "newdir", "sub", "one")
+	o2 := filepath.Join(cfg.ConfigDir, "newdir", "two")
+	m := &backup.Manifest{ID: "p1", Op: "delete", Entries: []backup.Entry{
+		{Orig: o1, Stored: "files/one"}, {Orig: o2, Stored: "files/missing"}}}
+	m.Save(env.ToolDir)
+	rp, err := PlanRestore(env, "p1")
+	if err != nil || len(rp.Blockers) != 0 {
+		t.Fatal(err, rp.Blockers)
+	}
+	if err := ApplyRestore(env, rp); err == nil {
+		t.Fatal("expected error")
+	}
+	gone(t, o1)
+	gone(t, filepath.Join(cfg.ConfigDir, "newdir"))
+	ld, err := backup.Load(env.ToolDir, "p1")
+	if err != nil || ld.RestoredAt != nil {
+		t.Errorf("manifest: %+v %v", ld, err)
+	}
+	present(t, filepath.Join(bdir, "one"))
 }

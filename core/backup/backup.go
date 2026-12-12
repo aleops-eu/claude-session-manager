@@ -29,15 +29,15 @@ type MoveInfo struct {
 }
 
 type Manifest struct {
-	ID           string    `json:"id"`
-	Op           string    `json:"op"` // delete | delete-data | move | rename
-	Created      time.Time `json:"created"`
-	Entries      []Entry   `json:"entries"`
-	HistoryLines []byte    `json:"historyLines,omitempty"`
-	Move         *MoveInfo `json:"move,omitempty"`
-	TrashedRoot  string    `json:"trashedRoot,omitempty"`
-	Warnings     []string  `json:"warnings,omitempty"` // non-fatal issues of a completed operation
-	RestoredAt   time.Time `json:"restoredAt,omitempty"`
+	ID           string     `json:"id"`
+	Op           string     `json:"op"` // delete | delete-data | move | rename
+	Created      time.Time  `json:"created"`
+	Entries      []Entry    `json:"entries"`
+	HistoryLines []byte     `json:"historyLines,omitempty"`
+	Move         *MoveInfo  `json:"move,omitempty"`
+	TrashedRoot  string     `json:"trashedRoot,omitempty"`
+	Warnings     []string   `json:"warnings,omitempty"` // non-fatal issues of a completed operation
+	RestoredAt   *time.Time `json:"restoredAt,omitempty"`
 }
 
 const manifestName = "manifest.json"
