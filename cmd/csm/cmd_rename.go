@@ -7,7 +7,8 @@ import (
 )
 
 func (a *app) renameCmd() *cobra.Command {
-	return &cobra.Command{
+	var dryRun bool
+	cmd := &cobra.Command{
 		Use:   "rename <uid> <name>",
 		Short: "Rename a session",
 		Args:  cobra.ExactArgs(2),
@@ -24,12 +25,18 @@ func (a *app) renameCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			a.printf("Rename %s: '%s' -> '%s'\n", short(ids[0]), p.Target.Name, args[1])
 			if len(p.Blockers) > 0 {
-				a.printPlan(p)
+				for _, b := range p.Blockers {
+					a.printf("  BLOCKED: %s\n", blockerText(b))
+				}
 				return &exitErr{code: exitBlocked, msg: "Blocked: nothing was changed."}
 			}
+			if dryRun {
+				return nil
+			}
 			if err := ops.ApplyRename(env, p, args[1]); err != nil {
-				return applyError(err)
+				return applyError(err, nil)
 			}
 			a.printf("Renamed %s to %q.\n", short(ids[0]), args[1])
 			for _, w := range p.Warnings {
@@ -38,4 +45,6 @@ func (a *app) renameCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the change and exit")
+	return cmd
 }

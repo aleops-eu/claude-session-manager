@@ -246,11 +246,12 @@ func oneLine(s string, max int) string {
 	return s
 }
 
-// others returns the affected sessions that were not explicitly selected.
-func others(p ops.Plan) []ops.Affected {
+// others returns the affected sessions that were not explicitly selected
+// (neither by the plan nor by the user on the command line).
+func others(p ops.Plan, selected map[string]bool) []ops.Affected {
 	var out []ops.Affected
 	for _, x := range p.Affected {
-		if !x.Locked {
+		if !x.Locked && !selected[x.Session.ID] {
 			out = append(out, x)
 		}
 	}
@@ -267,7 +268,7 @@ func consentFor(p ops.Plan, o mutOpts) ops.Consent {
 
 // gate checks blockers and consent for all plans, printing them first.
 // It returns nil when the plans may be confirmed and applied.
-func (a *app) gate(plans []ops.Plan, o mutOpts) error {
+func (a *app) gate(plans []ops.Plan, o mutOpts, selected map[string]bool) error {
 	blocked := false
 	for _, p := range plans {
 		a.printPlan(p)
@@ -284,7 +285,7 @@ func (a *app) gate(plans []ops.Plan, o mutOpts) error {
 	if !o.yesAll {
 		var lines []string
 		for _, p := range plans {
-			for _, x := range others(p) {
+			for _, x := range others(p, selected) {
 				lines = append(lines, fmt.Sprintf("  %s  %s  (%s)", short(x.Session.ID), sessionLabel(x.Session), tildePath(x.Session.Root)))
 			}
 		}
@@ -327,8 +328,12 @@ func (a *app) report(m *backup.Manifest, p ops.Plan) {
 }
 
 // runPlans gates, confirms and applies each plan separately.
-func (a *app) runPlans(plans []ops.Plan, o mutOpts, apply func(ops.Plan, ops.Consent) (*backup.Manifest, error)) error {
-	if err := a.gate(plans, o); err != nil {
+func (a *app) runPlans(plans []ops.Plan, o mutOpts, ids []string, apply func(ops.Plan, ops.Consent) (*backup.Manifest, error)) error {
+	selected := map[string]bool{}
+	for _, id := range ids {
+		selected[id] = true
+	}
+	if err := a.gate(plans, o, selected); err != nil {
 		return err
 	}
 	for _, p := range plans {
@@ -342,18 +347,26 @@ func (a *app) runPlans(plans []ops.Plan, o mutOpts, apply func(ops.Plan, ops.Con
 		}
 		m, err := apply(p, consentFor(p, o))
 		if err != nil {
-			return applyError(err)
+			return applyError(err, m)
 		}
 		a.report(m, p)
 	}
 	return nil
 }
 
-func applyError(err error) error {
+func applyError(err error, m *backup.Manifest) error {
 	var rb *ops.RollbackError
 	switch {
 	case errors.As(err, &rb):
-		return &exitErr{code: exitError, msg: "Error: " + err.Error() + " (changes were rolled back where possible)"}
+		msg := "Error: " + err.Error()
+		id := rb.BackupID
+		if m != nil && m.ID != "" {
+			id = m.ID
+		}
+		if id != "" {
+			msg += fmt.Sprintf("\nBackup: %s. To recover run: csm restore %s", id, id)
+		}
+		return &exitErr{code: exitError, msg: msg}
 	case errors.Is(err, ops.ErrBlocked):
 		return &exitErr{code: exitBlocked, msg: "Blocked: " + err.Error()}
 	case errors.Is(err, ops.ErrConsentMissing):

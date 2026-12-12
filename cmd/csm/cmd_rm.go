@@ -37,7 +37,7 @@ func (a *app) rmCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.runPlans(plans, o, apply)
+			return a.runPlans(plans, o, ids, apply)
 		},
 	}
 	f := cmd.Flags()

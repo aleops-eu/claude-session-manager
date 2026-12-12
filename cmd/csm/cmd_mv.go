@@ -25,8 +25,9 @@ func (a *app) mvCmd() *cobra.Command {
 				return err
 			}
 			var plans []ops.Plan
+			var ids []string
 			if into != "" {
-				ids, err := resolve(env, args)
+				ids, err = resolve(env, args)
 				if err != nil {
 					return err
 				}
@@ -34,7 +35,7 @@ func (a *app) mvCmd() *cobra.Command {
 					return err
 				}
 			} else {
-				ids, err := resolve(env, args[:1])
+				ids, err = resolve(env, args[:1])
 				if err != nil {
 					return err
 				}
@@ -44,7 +45,7 @@ func (a *app) mvCmd() *cobra.Command {
 				}
 				plans = []ops.Plan{p}
 			}
-			return a.runPlans(plans, o, func(p ops.Plan, c ops.Consent) (*backup.Manifest, error) {
+			return a.runPlans(plans, o, ids, func(p ops.Plan, c ops.Consent) (*backup.Manifest, error) {
 				return ops.ApplyMove(env, p, c)
 			})
 		},

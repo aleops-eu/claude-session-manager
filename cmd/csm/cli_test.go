@@ -3,6 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"github.com/alexleyn/csm/core/backup"
+	"github.com/alexleyn/csm/core/ops"
+	"github.com/alexleyn/csm/core/paths"
+	"github.com/alexleyn/csm/core/session"
 	"os"
 	"path/filepath"
 	"strings"
@@ -298,5 +303,97 @@ func TestOpen(t *testing.T) {
 	_, _, code = e.run("open", e.b)
 	if code != 1 {
 		t.Errorf("missing root: code %d", code)
+	}
+}
+
+func TestRename_DryRunAndBlocked(t *testing.T) {
+	e := newEnv(t)
+	out, _, code := e.run("rename", e.b, "Zed", "--dry-run")
+	if code != 0 || !strings.Contains(out, "Rename 00000000: 'Beta work' -> 'Zed'") {
+		t.Fatalf("code %d out %q", code, out)
+	}
+	if o, _, _ := e.run("show", e.b); strings.Contains(o, "Zed") {
+		t.Error("renamed on dry-run")
+	}
+	e.f.AddRunning(os.Getpid(), e.b, e.rootB)
+	out, _, code = e.run("rename", e.b, "Zed")
+	if code != 2 || !strings.Contains(out, "BLOCKED") || !strings.Contains(out, "running") {
+		t.Errorf("code %d out %q", code, out)
+	}
+}
+
+func TestApplyError_RollbackError(t *testing.T) {
+	rb := &ops.RollbackError{Cause: errors.New("boom"), Left: []string{"x in y"}, BackupID: "bk1"}
+	err := applyError(rb, &backup.Manifest{ID: "bk1"})
+	var ee *exitErr
+	if !errors.As(err, &ee) || ee.code != 1 {
+		t.Fatalf("%v", err)
+	}
+	if strings.Contains(ee.msg, "rolled back where possible") || !strings.Contains(ee.msg, rb.Error()) ||
+		!strings.Contains(ee.msg, "To recover run: csm restore bk1") {
+		t.Errorf("msg %q", ee.msg)
+	}
+}
+
+func TestGate_ExplicitlyNamedOthersAreConsented(t *testing.T) {
+	e := newEnv(t)
+	cfg, _ := paths.Detect()
+	ss, err := session.Scan(cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oenv := ops.Env{Cfg: cfg, ToolDir: t.TempDir(), Sessions: ss}
+	p, err := ops.PlanDeleteWithData(oenv, e.a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+	if err := a.gate([]ops.Plan{p}, mutOpts{}, map[string]bool{e.a: true}); err == nil {
+		t.Fatal("nested session not named: want exit 3")
+	}
+	if err := a.gate([]ops.Plan{p}, mutOpts{}, map[string]bool{e.a: true, e.c: true}); err != nil {
+		t.Fatalf("named nested session should be consented: %v", err)
+	}
+	// CLI level: the nested plan is de-duplicated and the dry-run succeeds.
+	out, _, code := e.run("rm", e.a, e.c, "--with-data", "--dry-run")
+	if code != 0 || strings.Count(out, "Plan: delete-data") != 1 {
+		t.Errorf("code %d out %q", code, out)
+	}
+}
+
+func TestMvInto_OneBlocked_Exit2(t *testing.T) {
+	e := newEnv(t)
+	e.f.AddRunning(os.Getpid(), e.b, e.rootB)
+	dest := filepath.Join(e.home, "dest")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, code := e.run("mv", e.b, e.c, "--into", dest, "-y")
+	if code != 2 {
+		t.Fatalf("code %d", code)
+	}
+	if _, err := os.Stat(e.rootB); err != nil {
+		t.Error("beta moved")
+	}
+	if _, err := os.Stat(filepath.Join(e.rootA, "sub")); err != nil {
+		t.Error("sub moved although another plan was blocked")
+	}
+}
+
+func TestRestore_NoTTY_Exit4_DryRun(t *testing.T) {
+	e := newEnv(t)
+	if _, _, code := e.run("rm", e.b, "-y"); code != 0 {
+		t.Fatal("rm")
+	}
+	out, _, _ := e.run("restore", "--list")
+	id := strings.Fields(strings.Split(strings.TrimSpace(out), "\n")[1])[0]
+	if _, _, code := e.run("restore", id); code != 4 {
+		t.Fatalf("want 4, got %d", code)
+	}
+	if _, _, code := e.run("restore", id, "--dry-run"); code != 0 {
+		t.Fatalf("dry-run code %d", code)
+	}
+	if _, err := os.Stat(e.sessionFile(e.b)); err == nil {
+		t.Error("restored without confirmation")
 	}
 }

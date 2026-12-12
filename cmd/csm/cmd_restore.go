@@ -64,7 +64,7 @@ func (a *app) restoreCmd() *cobra.Command {
 				return nil
 			}
 			if err := ops.ApplyRestore(env, p); err != nil {
-				return applyError(err)
+				return applyError(err, nil)
 			}
 			a.report(nil, p)
 			return nil
