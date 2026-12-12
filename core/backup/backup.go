@@ -36,6 +36,7 @@ type Manifest struct {
 	HistoryLines []byte    `json:"historyLines,omitempty"`
 	Move         *MoveInfo `json:"move,omitempty"`
 	TrashedRoot  string    `json:"trashedRoot,omitempty"`
+	Warnings     []string  `json:"warnings,omitempty"` // non-fatal issues of a completed operation
 }
 
 const manifestName = "manifest.json"
