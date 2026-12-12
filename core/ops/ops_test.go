@@ -273,3 +273,23 @@ func TestRename_RechecksRunning(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestDelete_MemoryRecheckedAtApply(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("app")
+	id := f.AddSession(root, testfix.SessionOpts{WithMemory: true})
+	env := newEnv(t, f)
+	p, _ := PlanDelete(env, []string{id})
+	if !p.MemoryDeletable {
+		t.Fatal("want MemoryDeletable at plan time")
+	}
+	// A new session appears in the same project after planning.
+	late := p.Target.ProjectDir + "/late.jsonl"
+	os.WriteFile(late, []byte("{}\n"), 0o644)
+	_, err := ApplyDelete(env, p, Consent{Sessions: map[string]bool{id: true}, IncludeMemory: true})
+	if !errors.Is(err, ErrBlocked) {
+		t.Fatalf("err = %v", err)
+	}
+	present(t, p.Target.File)
+	present(t, filepath.Join(p.Target.ProjectDir, "memory", "MEMORY.md"))
+}

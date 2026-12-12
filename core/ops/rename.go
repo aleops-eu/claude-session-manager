@@ -16,15 +16,15 @@ func PlanRename(env Env, id, name string) (Plan, error) {
 	}
 	p := Plan{Op: "rename", Target: s, Root: s.Root,
 		Affected: []Affected{{Session: s, Locked: true}}}
-	p.Blockers = CommonBlockers(env, p.Affected2())
+	p.Blockers = CommonBlockers(env, p.affectedSessions())
 	if strings.TrimSpace(name) == "" {
 		p.Blockers = append(p.Blockers, Blocker{s.ID, "name must not be empty"})
 	}
 	return p, nil
 }
 
-// Affected2 returns the sessions of the plan's Affected entries.
-func (p Plan) Affected2() []session.Session {
+// affectedSessions returns the sessions of the plan's Affected entries.
+func (p Plan) affectedSessions() []session.Session {
 	out := make([]session.Session, len(p.Affected))
 	for i, a := range p.Affected {
 		out[i] = a.Session

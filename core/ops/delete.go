@@ -80,8 +80,30 @@ func otherTranscripts(dir string, deleting map[string]bool) (bool, error) {
 // ApplyDelete backs up and removes the planned files. On a mid-way failure it
 // returns the error together with the manifest so the caller can offer restore.
 func ApplyDelete(env Env, p Plan, c Consent) (*backup.Manifest, error) {
+	ss, ids, err := checkConsent(p, c)
+	if err != nil {
+		return nil, err
+	}
+	rm, err := prepareRemoval(env, p, c, ss, ids)
+	if err != nil {
+		return nil, err
+	}
+	m, err := backup.Create(env.ToolDir, "delete", rm.targets)
+	if err != nil {
+		return nil, fmt.Errorf("backup: %w", err)
+	}
+	// Re-check right after the backup: the narrowest window before mutating.
+	if err := recheckRunning(env, ss); err != nil {
+		return m, err
+	}
+	return m, rm.execute(env, m, ids)
+}
+
+// checkConsent verifies blockers and per-session consent and returns the
+// affected sessions with their ids.
+func checkConsent(p Plan, c Consent) ([]session.Session, map[string]bool, error) {
 	if len(p.Blockers) > 0 {
-		return nil, blockedErr(p.Blockers)
+		return nil, nil, blockedErr(p.Blockers)
 	}
 	var missing []string
 	ss := make([]session.Session, 0, len(p.Affected))
@@ -94,57 +116,73 @@ func ApplyDelete(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return nil, &ConsentMissingError{Missing: missing}
+		return nil, nil, &ConsentMissingError{Missing: missing}
 	}
-	if c.IncludeMemory && !p.MemoryDeletable {
-		return nil, fmt.Errorf("%w: project memory is not deletable, other sessions remain", ErrBlocked)
-	}
-	if err := recheckRunning(env, ss); err != nil {
-		return nil, err
-	}
+	return ss, ids, nil
+}
 
-	targets := append([]string(nil), p.Remove...)
-	var memDirs, projDirs []string
+// removal is the validated set of Claude-side paths to back up and remove.
+type removal struct {
+	targets, projDirs []string
+}
+
+func prepareRemoval(env Env, p Plan, c Consent, ss []session.Session, ids map[string]bool) (removal, error) {
+	var rm removal
+	if c.IncludeMemory {
+		if !p.MemoryDeletable {
+			return rm, fmt.Errorf("%w: project memory is not deletable, other sessions remain", ErrBlocked)
+		}
+		// Re-check against the disk: sessions may have appeared since planning.
+		for dir := range projectDirs(ss) {
+			left, err := otherTranscripts(dir, ids)
+			if err != nil {
+				return rm, err
+			}
+			if left {
+				return rm, fmt.Errorf("%w: project memory is not deletable, other sessions remain", ErrBlocked)
+			}
+		}
+	}
+	rm.targets = append([]string(nil), p.Remove...)
 	if c.IncludeMemory {
 		for d := range projectDirs(ss) {
-			projDirs = append(projDirs, d)
-			memDirs = append(memDirs, filepath.Join(d, "memory"))
+			rm.projDirs = append(rm.projDirs, d)
+			rm.targets = append(rm.targets, filepath.Join(d, "memory"))
 		}
-		targets = append(targets, memDirs...)
 	}
-	for _, t := range targets {
+	for _, t := range rm.targets {
 		if err := assertUnderConfig(env, t); err != nil {
-			return nil, err
+			return rm, err
 		}
 	}
-	for _, d := range projDirs {
+	for _, d := range rm.projDirs {
 		if err := assertUnderConfig(env, d); err != nil {
-			return nil, err
+			return rm, err
 		}
 	}
+	return rm, nil
+}
 
-	m, err := backup.Create(env.ToolDir, "delete", targets)
-	if err != nil {
-		return nil, fmt.Errorf("backup: %w", err)
-	}
-	for _, t := range targets {
+// execute removes the targets and history lines and saves the manifest.
+func (rm removal) execute(env Env, m *backup.Manifest, ids map[string]bool) error {
+	for _, t := range rm.targets {
 		if err := os.RemoveAll(t); err != nil {
-			return m, fmt.Errorf("remove %s: %w", t, err)
+			return fmt.Errorf("remove %s: %w", t, err)
 		}
 	}
-	for _, d := range projDirs {
+	for _, d := range rm.projDirs {
 		// Non-recursive: only succeeds when nothing else remains.
 		_ = os.Remove(d)
 	}
 	removed, err := sharedfile.RemoveHistorySessions(env.Cfg.HistoryFile(), ids)
 	if err != nil {
-		return m, fmt.Errorf("history: %w", err)
+		return fmt.Errorf("history: %w", err)
 	}
 	m.HistoryLines = removed
 	if err := m.Save(env.ToolDir); err != nil {
-		return m, fmt.Errorf("save manifest: %w", err)
+		return fmt.Errorf("save manifest: %w", err)
 	}
-	return m, nil
+	return nil
 }
 
 func assertUnderConfig(env Env, p string) error {
