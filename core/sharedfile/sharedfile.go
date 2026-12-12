@@ -40,7 +40,17 @@ func statStamp(path string) (stamp, fs.FileMode, error) {
 // starts over (up to 5 attempts) and finally returns ErrConcurrentWrite.
 // A missing file is a no-op. If transform returns identical bytes nothing is written.
 func GuardedRewrite(path string, transform func(old []byte) ([]byte, error)) error {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved // keep a symlinked file a symlink: rewrite its target
+	} else if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else {
+		return err
+	}
 	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 20 * time.Millisecond)
+		}
 		before, mode, err := statStamp(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil

@@ -169,3 +169,25 @@ func TestRenameProjectKeys_Conflict(t *testing.T) {
 		t.Fatal("file changed")
 	}
 }
+
+func TestRenameProjectKeys_Symlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.json")
+	link := filepath.Join(dir, "link.json")
+	if err := os.WriteFile(target, []byte(globalJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if _, err := RenameProjectKeys(link, "/p/acme", "/q/acme"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Lstat(link)
+	if err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link replaced: %v %v", st, err)
+	}
+	if got := read(t, target); !bytes.Contains([]byte(got), []byte(`"/q/acme"`)) {
+		t.Fatalf("target not updated: %q", got)
+	}
+}
