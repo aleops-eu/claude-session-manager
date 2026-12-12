@@ -105,3 +105,36 @@ func TestXDG(t *testing.T) {
 		t.Error("Dokumente should be protected")
 	}
 }
+
+func TestDarwinCaseAndSystem(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip()
+	}
+	home, cfg := setup(t)
+	mk(t, filepath.Join(home, "Documents"))
+	mk(t, filepath.Join(home, "Dropbox"))
+	for _, p := range []string{
+		filepath.Join(home, "documents"), filepath.Join(home, "DROPBOX"), "/users",
+		"/System/x", "/Library/x", "/etc/x", "/Applications/Foo.app", "/tmp", "/Volumes/Disk",
+	} {
+		if ProtectedReason(p, cfg) == "" {
+			t.Errorf("%s should be protected", p)
+		}
+	}
+	for _, p := range []string{"/tmp/proj", "/Volumes/Disk/proj"} {
+		if r := ProtectedReason(p, cfg); r != "" {
+			t.Errorf("%s should be allowed: %s", p, r)
+		}
+	}
+}
+
+func TestTMPDIRNotExempt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip()
+	}
+	_, cfg := setup(t)
+	t.Setenv("TMPDIR", "/usr/local")
+	if ProtectedReason("/usr/local/x", cfg) == "" {
+		t.Error("/usr/local/x must stay protected")
+	}
+}

@@ -9,7 +9,19 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var platformTempRoots []string
+const foldCase = true
+
+func platformTempRoots() []string {
+	var r []string
+	for _, e := range []string{"TEMP", "TMP"} {
+		if v := os.Getenv(e); v != "" {
+			r = append(r, v)
+		}
+	}
+	return r
+}
+
+func isVolumeRoot(p string) bool { return false }
 
 func systemDirs() []sysDir {
 	var d []sysDir

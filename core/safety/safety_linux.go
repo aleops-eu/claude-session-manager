@@ -10,7 +10,11 @@ import (
 	"strings"
 )
 
-var platformTempRoots = []string{"/tmp", "/var/tmp"}
+const foldCase = false
+
+func platformTempRoots() []string { return []string{"/tmp", "/var/tmp"} }
+
+func isVolumeRoot(p string) bool { return false }
 
 func systemDirs() []sysDir {
 	d := []sysDir{{"/home", true}, {"/tmp", true}, {"/var/tmp", true}, {"/root", true}}

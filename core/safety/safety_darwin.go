@@ -4,7 +4,13 @@ package safety
 
 import "path/filepath"
 
-var platformTempRoots = []string{"/var/folders", "/private/var/folders", "/tmp", "/private/tmp"}
+const foldCase = true
+
+func platformTempRoots() []string {
+	return []string{"/var/folders", "/private/var/folders", "/tmp", "/private/tmp"}
+}
+
+func isVolumeRoot(p string) bool { return fold(filepath.Dir(p)) == "/volumes" }
 
 func systemDirs() []sysDir {
 	d := []sysDir{

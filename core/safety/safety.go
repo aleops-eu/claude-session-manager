@@ -39,7 +39,17 @@ func normalize(p string) string {
 	}
 }
 
-func same(a, b string) bool { return paths.IsUnder(a, b) && paths.IsUnder(b, a) }
+func fold(p string) string {
+	if foldCase {
+		return strings.ToLower(p)
+	}
+	return p
+}
+
+// under reports whether child equals or is inside parent (case-insensitive where the FS is).
+func under(child, parent string) bool { return paths.IsUnder(fold(child), fold(parent)) }
+
+func same(a, b string) bool { return under(a, b) && under(b, a) }
 
 // ProtectedReason returns "" when path may be trashed/moved whole, otherwise a
 // short user-facing reason.
@@ -49,6 +59,9 @@ func ProtectedReason(path string, cfg paths.Config) string {
 
 	if filepath.Dir(p) == p {
 		return refuse("is a drive root")
+	}
+	if isVolumeRoot(p) {
+		return refuse("is a mounted volume root")
 	}
 	home := ""
 	if h, err := os.UserHomeDir(); err == nil && h != "" {
@@ -69,13 +82,13 @@ func ProtectedReason(path string, cfg paths.Config) string {
 			}
 		}
 	}
-	if cfg.ConfigDir != "" && paths.IsUnder(normalize(cfg.ConfigDir), p) {
+	if cfg.ConfigDir != "" && under(normalize(cfg.ConfigDir), p) {
 		return refuse("contains the Claude config folder")
 	}
 
 	inTemp := false
 	for _, t := range tempRoots() {
-		if paths.IsUnder(p, t) && !same(p, t) {
+		if under(p, t) && !same(p, t) {
 			inTemp = true
 		}
 	}
@@ -84,7 +97,7 @@ func ProtectedReason(path string, cfg paths.Config) string {
 		if same(p, sp) {
 			return refuse("is the system folder " + sp)
 		}
-		if !s.exactOnly && !inTemp && paths.IsUnder(p, sp) {
+		if !s.exactOnly && !inTemp && under(p, sp) {
 			return refuse("is inside the system folder " + sp)
 		}
 	}
@@ -93,8 +106,11 @@ func ProtectedReason(path string, cfg paths.Config) string {
 
 // tempRoots lists temp folders whose descendants are never protected as system paths.
 func tempRoots() []string {
-	r := append([]string{}, platformTempRoots...)
-	return append(r, normalize(os.TempDir()))
+	var r []string
+	for _, t := range platformTempRoots() {
+		r = append(r, normalize(t))
+	}
+	return r
 }
 
 // cloudRoots returns cloud-sync root folders under home.
