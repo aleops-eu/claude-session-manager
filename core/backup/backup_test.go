@@ -108,3 +108,33 @@ func TestPrune(t *testing.T) {
 		t.Fatalf("list should skip bad: %v %v", l, err)
 	}
 }
+
+func TestCreateIDCollision(t *testing.T) {
+	tool := t.TempDir()
+	first, err := Create(tool, "delete", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := newID
+	defer func() { newID = orig }()
+	calls := 0
+	newID = func(now time.Time) (string, error) {
+		calls++
+		if calls == 1 {
+			return first.ID, nil
+		}
+		return orig(now)
+	}
+	src := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(src, []byte("x"), 0o644)
+	m, err := Create(tool, "delete", []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ID == first.ID {
+		t.Fatal("same ID reused")
+	}
+	if _, err := Load(tool, first.ID); err != nil {
+		t.Fatalf("pre-existing backup lost: %v", err)
+	}
+}

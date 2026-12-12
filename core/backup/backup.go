@@ -42,7 +42,9 @@ const manifestName = "manifest.json"
 
 func backupsDir(toolDir string) string { return filepath.Join(toolDir, "backups") }
 
-func newID(now time.Time) (string, error) {
+var newID = genID
+
+func genID(now time.Time) (string, error) {
 	var b [2]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
@@ -54,17 +56,28 @@ func newID(now time.Time) (string, error) {
 // Missing paths are skipped. On any error the partial backup is removed.
 func Create(toolDir, op string, paths []string) (m *Manifest, err error) {
 	now := time.Now()
-	id, err := newID(now)
-	if err != nil {
+	if err = os.MkdirAll(backupsDir(toolDir), 0o755); err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(backupsDir(toolDir), id)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+	var id, dir string
+	for attempt := 0; ; attempt++ {
+		id, err = newID(now)
+		if err != nil {
+			return nil, err
+		}
+		dir = filepath.Join(backupsDir(toolDir), id)
+		err = os.Mkdir(dir, 0o755)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) || attempt >= 4 {
+			return nil, err
+		}
 	}
+	// dir was created by this call, so it is safe to remove on failure.
 	defer func() {
 		if err != nil {
-			os.RemoveAll(dir) // only our own partial backup dir
+			os.RemoveAll(dir)
 			m = nil
 		}
 	}()
@@ -160,7 +173,11 @@ func (m *Manifest) Save(toolDir string) error {
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, manifestName))
+	if err := os.Rename(tmp, filepath.Join(dir, manifestName)); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func Load(toolDir, id string) (*Manifest, error) {
