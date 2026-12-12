@@ -56,7 +56,7 @@ func Scan(cfg paths.Config, cacheDir string) ([]Session, error) {
 			continue
 		}
 		for _, fe := range files {
-			if fe.IsDir() || !strings.HasSuffix(fe.Name(), ".jsonl") {
+			if fe.IsDir() || !strings.HasSuffix(fe.Name(), ".jsonl") || fe.Name() == ".jsonl" {
 				continue
 			}
 			info, err := fe.Info()
@@ -73,6 +73,7 @@ func Scan(cfg paths.Config, cacheDir string) ([]Session, error) {
 	out := make([]Session, len(cands))
 	fresh := make([]cacheEntry, len(cands))
 	hit := make([]bool, len(cands))
+	failed := make([]bool, len(cands)) // ReadMeta failed: never cached
 	work := make(chan int)
 	var wg sync.WaitGroup
 	for w := 0; w < runtime.NumCPU(); w++ {
@@ -88,6 +89,7 @@ func Scan(cfg paths.Config, cacheDir string) ([]Session, error) {
 					m, err := transcript.ReadMeta(c.file)
 					if err != nil {
 						m = transcript.Meta{}
+						failed[i] = true
 					}
 					ent = cacheEntry{Size: c.info.Size(), MTime: c.info.ModTime().UnixNano(), Meta: m}
 				}
@@ -105,9 +107,11 @@ func Scan(cfg paths.Config, cacheDir string) ([]Session, error) {
 	changed := len(cache) != len(cands)
 	next := make(map[string]cacheEntry, len(cands))
 	for i, c := range cands {
-		next[c.file] = fresh[i]
 		if !hit[i] {
 			changed = true
+		}
+		if !failed[i] {
+			next[c.file] = fresh[i]
 		}
 		if pid, ok := running[out[i].ID]; ok {
 			out[i].Running, out[i].PID = true, pid

@@ -250,3 +250,48 @@ func manyLines(n int) []string {
 	}
 	return out
 }
+
+func TestScan_FailedReadNotCached(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores permissions")
+	}
+	f := testfix.New(t)
+	id := f.AddSession(f.ProjectRoot("p"), testfix.SessionOpts{Title: "t"})
+	var file string
+	ss, _ := Scan(f.Config(), "")
+	file = byID(t, ss, id).File
+	cache := t.TempDir()
+	if err := os.Chmod(file, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Scan(f.Config(), cache); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := Scan(f.Config(), cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := byID(t, ss, id).Name; got != "t" {
+		t.Fatalf("failed read was cached: name %q", got)
+	}
+}
+
+func TestScan_SkipsBareJSONL(t *testing.T) {
+	f := testfix.New(t)
+	id := f.AddSession(f.ProjectRoot("p"), testfix.SessionOpts{})
+	ss, _ := Scan(f.Config(), "")
+	dir := byID(t, ss, id).ProjectDir
+	os.WriteFile(filepath.Join(dir, ".jsonl"), []byte("{}\n"), 0o600)
+	ss, _ = Scan(f.Config(), "")
+	for _, s := range ss {
+		if s.ID == "" {
+			t.Fatalf("empty-ID session listed: %+v", s)
+		}
+	}
+	if len(ss) != 1 {
+		t.Fatalf("got %d sessions", len(ss))
+	}
+}
