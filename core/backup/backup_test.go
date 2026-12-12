@@ -138,3 +138,33 @@ func TestCreateIDCollision(t *testing.T) {
 		t.Fatalf("pre-existing backup lost: %v", err)
 	}
 }
+
+func TestCreateTopLevelSymlinkCopiesContent(t *testing.T) {
+	tool := t.TempDir()
+	src := t.TempDir()
+	real := filepath.Join(src, "real.json")
+	os.WriteFile(real, []byte(`{"a":1}`), 0o600)
+	link := filepath.Join(src, ".claude.json")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("no symlinks")
+	}
+	m, err := Create(tool, "move", []string{link})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Entries) != 1 || m.Entries[0].Orig != link {
+		t.Fatalf("entries: %+v", m.Entries)
+	}
+	stored := filepath.Join(tool, "backups", m.ID, m.Entries[0].Stored)
+	st, err := os.Lstat(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("top-level symlink stored as a link")
+	}
+	b, _ := os.ReadFile(stored)
+	if string(b) != `{"a":1}` {
+		t.Fatalf("content %q", b)
+	}
+}

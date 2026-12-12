@@ -55,7 +55,9 @@ func genID(now time.Time) (string, error) {
 }
 
 // Create copies the existing paths into a new backup and writes its manifest.
-// Missing paths are skipped. On any error the partial backup is removed.
+// Missing paths are skipped. A top-level symlink is resolved and its target's
+// content copied (Entry.Orig keeps the given path). On any error the partial
+// backup is removed.
 func Create(toolDir, op string, paths []string) (m *Manifest, err error) {
 	now := time.Now()
 	if err = os.MkdirAll(backupsDir(toolDir), 0o755); err != nil {
@@ -93,9 +95,20 @@ func Create(toolDir, op string, paths []string) (m *Manifest, err error) {
 		if lerr != nil {
 			return nil, lerr
 		}
+		// A top-level symlink (e.g. a symlinked ~/.claude.json) is backed up
+		// by content; links inside directory trees stay links. A dangling
+		// link is kept as a link.
+		src := p
+		if st.Mode()&os.ModeSymlink != 0 {
+			if r, rerr := filepath.EvalSymlinks(p); rerr == nil {
+				if rst, serr := os.Stat(r); serr == nil {
+					src, st = r, rst
+				}
+			}
+		}
 		n++
 		stored := filepath.Join("files", fmt.Sprintf("%04d", n), filepath.Base(p))
-		if err := copyTree(p, filepath.Join(dir, stored)); err != nil {
+		if err := copyTree(src, filepath.Join(dir, stored)); err != nil {
 			return nil, err
 		}
 		m.Entries = append(m.Entries, Entry{Orig: p, Stored: stored, IsDir: st.IsDir()})
