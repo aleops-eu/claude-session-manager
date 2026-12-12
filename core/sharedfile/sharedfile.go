@@ -20,6 +20,15 @@ var (
 
 const maxAttempts = 5
 
+// rename is os.Rename; a test hook.
+var rename = os.Rename
+
+// renameError marks a failed final rename; GuardedRewrite retries it.
+type renameError struct{ err error }
+
+func (e *renameError) Error() string { return e.err.Error() }
+func (e *renameError) Unwrap() error { return e.err }
+
 type stamp struct {
 	size  int64
 	mtime time.Time
@@ -37,7 +46,9 @@ func statStamp(path string) (stamp, fs.FileMode, error) {
 
 // GuardedRewrite reads path, applies transform and replaces the file atomically,
 // but only if its size and mtime are unchanged since the read. Otherwise it
-// starts over (up to 5 attempts) and finally returns ErrConcurrentWrite.
+// starts over (up to 5 attempts) and finally returns ErrConcurrentWrite. A
+// failed final rename (e.g. a transient sharing violation) is retried the same
+// way; if it keeps failing its error is returned.
 // A missing file is a no-op. If transform returns identical bytes nothing is written.
 func GuardedRewrite(path string, transform func(old []byte) ([]byte, error)) error {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
@@ -47,6 +58,7 @@ func GuardedRewrite(path string, transform func(old []byte) ([]byte, error)) err
 	} else {
 		return err
 	}
+	var renameErr error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if attempt > 0 {
 			time.Sleep(time.Duration(attempt) * 20 * time.Millisecond)
@@ -79,12 +91,20 @@ func GuardedRewrite(path string, transform func(old []byte) ([]byte, error)) err
 			continue
 		}
 		done, err := writeIfUnchanged(path, out, mode, before)
+		var re *renameError
+		if errors.As(err, &re) {
+			renameErr = re.err
+			continue
+		}
 		if err != nil {
 			return err
 		}
 		if done {
 			return nil
 		}
+	}
+	if renameErr != nil {
+		return renameErr
 	}
 	return ErrConcurrentWrite
 }
@@ -118,8 +138,8 @@ func writeIfUnchanged(path string, data []byte, mode fs.FileMode, before stamp) 
 	if now, _, err := statStamp(path); err != nil || !now.equal(before) {
 		return false, nil
 	}
-	if err := os.Rename(name, path); err != nil {
-		return false, err
+	if err := rename(name, path); err != nil {
+		return false, &renameError{err}
 	}
 	ok = true
 	return true, nil

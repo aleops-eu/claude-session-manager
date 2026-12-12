@@ -236,3 +236,41 @@ func TestRenameProjectKeysWindowsConflict(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardedRewrite_RenameRetried(t *testing.T) {
+	p := write(t, "a", 0o644)
+	fails := 2
+	orig := rename
+	t.Cleanup(func() { rename = orig })
+	rename = func(from, to string) error {
+		if fails > 0 {
+			fails--
+			return errors.New("sharing violation")
+		}
+		return orig(from, to)
+	}
+	if err := GuardedRewrite(p, func(old []byte) ([]byte, error) { return []byte("b"), nil }); err != nil {
+		t.Fatalf("transient rename failure not retried: %v", err)
+	}
+	if read(t, p) != "b" {
+		t.Fatal("not written")
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".csm-*.tmp"))
+	if len(left) != 0 {
+		t.Fatalf("temp files left: %v", left)
+	}
+}
+
+func TestGuardedRewrite_RenameGivesUp(t *testing.T) {
+	p := write(t, "a", 0o644)
+	orig := rename
+	t.Cleanup(func() { rename = orig })
+	boom := errors.New("sharing violation")
+	rename = func(string, string) error { return boom }
+	if err := GuardedRewrite(p, func(old []byte) ([]byte, error) { return []byte("b"), nil }); !errors.Is(err, boom) {
+		t.Fatalf("err=%v", err)
+	}
+	if read(t, p) != "a" {
+		t.Fatal("file changed")
+	}
+}
