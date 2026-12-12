@@ -27,14 +27,14 @@ func systemDirs() []sysDir {
 	var d []sysDir
 	for _, e := range []string{"WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"} {
 		if v := os.Getenv(e); v != "" {
-			d = append(d, sysDir{v, false})
+			d = append(d, sysDir{v, protectSubtree})
 		}
 	}
-	d = append(d, sysDir{`C:\Users`, true}, sysDir{`C:\`, true})
+	d = append(d, sysDir{`C:\Users`, protectExact}, sysDir{`C:\`, protectExact})
 	for c := 'A'; c <= 'Z'; c++ {
 		root := string(c) + `:\`
 		if _, err := os.Stat(root); err == nil {
-			d = append(d, sysDir{root, true})
+			d = append(d, sysDir{root, protectExact})
 		}
 	}
 	return d

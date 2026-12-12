@@ -17,10 +17,15 @@ func platformTempRoots() []string { return []string{"/tmp", "/var/tmp"} }
 func isVolumeRoot(p string) bool { return false }
 
 func systemDirs() []sysDir {
-	d := []sysDir{{"/home", true}, {"/tmp", true}, {"/var/tmp", true}, {"/root", true}}
-	for _, p := range []string{"/usr", "/etc", "/var", "/opt", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/srv", "/mnt", "/media"} {
-		d = append(d, sysDir{p, false})
+	d := []sysDir{{"/home", protectExact}, {"/tmp", protectExact}, {"/var/tmp", protectExact}, {"/root", protectExact}}
+	for _, p := range []string{"/usr", "/etc", "/var", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys"} {
+		d = append(d, sysDir{p, protectSubtree})
 	}
+	// Mount-point parents: the folder and its direct children (/mnt/c,
+	// /media/user) are protected, deeper project folders are not.
+	d = append(d, sysDir{"/mnt", protectChildren}, sysDir{"/media", protectChildren})
+	// Service/app roots: only the folder itself.
+	d = append(d, sysDir{"/srv", protectExact}, sysDir{"/opt", protectExact})
 	return d
 }
 

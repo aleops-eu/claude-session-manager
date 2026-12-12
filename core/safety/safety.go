@@ -8,11 +8,21 @@ import (
 	"strings"
 
 	"github.com/alexleyn/csm/core/paths"
+	"github.com/alexleyn/csm/internal/appname"
+)
+
+// protectMode says how much of a system folder is protected.
+type protectMode int
+
+const (
+	protectSubtree  protectMode = iota // the folder and everything inside it
+	protectExact                       // only the folder itself
+	protectChildren                    // the folder and its direct children (mount points)
 )
 
 type sysDir struct {
-	path      string
-	exactOnly bool // only the folder itself is protected, not its descendants
+	path string
+	mode protectMode
 }
 
 type namedDir struct{ name, path string }
@@ -63,11 +73,12 @@ func ProtectedReason(path string, cfg paths.Config) string {
 	if isVolumeRoot(p) {
 		return refuse("is a mounted volume root")
 	}
-	home := ""
-	if h, err := os.UserHomeDir(); err == nil && h != "" {
-		home = normalize(h)
+	h, err := os.UserHomeDir()
+	if err != nil || h == "" {
+		return fmt.Sprintf("Refusing: cannot determine home folder, so %s cannot be checked.", p)
 	}
-	if home != "" {
+	home := normalize(h)
+	{
 		if same(p, home) {
 			return refuse("is the home folder")
 		}
@@ -82,8 +93,22 @@ func ProtectedReason(path string, cfg paths.Config) string {
 			}
 		}
 	}
-	if cfg.ConfigDir != "" && under(normalize(cfg.ConfigDir), p) {
-		return refuse("contains the Claude config folder")
+	if cfg.ConfigDir != "" {
+		if under(normalize(cfg.ConfigDir), p) {
+			return refuse("contains the Claude config folder")
+		}
+		for _, d := range []string{cfg.ProjectsDir(), cfg.FileHistoryDir(), cfg.SessionEnvDir(), cfg.SessionsDir()} {
+			if under(p, normalize(d)) {
+				return refuse("is Claude data (" + filepath.Base(d) + ")")
+			}
+		}
+	}
+	tool, err := appname.ToolDir()
+	if err != nil {
+		return fmt.Sprintf("Refusing: cannot determine the %s folder, so %s cannot be checked.", appname.Name, p)
+	}
+	if under(normalize(tool), p) {
+		return refuse("contains the " + appname.Name + " folder")
 	}
 
 	inTemp := false
@@ -93,12 +118,28 @@ func ProtectedReason(path string, cfg paths.Config) string {
 		}
 	}
 	for _, s := range systemDirs() {
-		sp := normalize(s.path)
-		if same(p, sp) {
-			return refuse("is the system folder " + sp)
+		if r := sysDirReason(p, s, inTemp); r != "" {
+			return r
 		}
-		if !s.exactOnly && !inTemp && under(p, sp) {
-			return refuse("is inside the system folder " + sp)
+	}
+	return ""
+}
+
+// sysDirReason checks the normalized path p against one system folder.
+func sysDirReason(p string, s sysDir, inTemp bool) string {
+	sp := normalize(s.path)
+	if same(p, sp) {
+		return fmt.Sprintf("Refusing: %s is the system folder %s.", p, sp)
+	}
+	if inTemp || !under(p, sp) {
+		return ""
+	}
+	switch s.mode {
+	case protectSubtree:
+		return fmt.Sprintf("Refusing: %s is inside the system folder %s.", p, sp)
+	case protectChildren:
+		if same(filepath.Dir(p), sp) {
+			return fmt.Sprintf("Refusing: %s is a mount point in %s.", p, sp)
 		}
 	}
 	return ""

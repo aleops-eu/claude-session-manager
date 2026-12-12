@@ -14,11 +14,11 @@ func isVolumeRoot(p string) bool { return fold(filepath.Dir(p)) == "/volumes" }
 
 func systemDirs() []sysDir {
 	d := []sysDir{
-		{"/Users", true}, {"/Volumes", true}, {"/tmp", true},
-		{"/var/folders", true}, {"/private/var/folders", true}, {"/private/tmp", true},
+		{"/Users", protectExact}, {"/Volumes", protectExact}, {"/tmp", protectExact},
+		{"/var/folders", protectExact}, {"/private/var/folders", protectExact}, {"/private/tmp", protectExact},
 	}
 	for _, p := range []string{"/System", "/Library", "/usr", "/etc", "/var", "/private", "/Applications", "/opt", "/bin", "/sbin"} {
-		d = append(d, sysDir{p, false})
+		d = append(d, sysDir{p, protectSubtree})
 	}
 	return d
 }
