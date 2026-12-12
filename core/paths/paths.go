@@ -21,9 +21,13 @@ type Config struct {
 }
 
 // Detect resolves CONFIG_DIR: $CLAUDE_CONFIG_DIR, else ~/.claude. The global
-// file is $CLAUDE_CONFIG_DIR/.claude.json, else ~/.claude.json.
+// file is $CLAUDE_CONFIG_DIR/.claude.json, else ~/.claude.json. A relative
+// $CLAUDE_CONFIG_DIR is made absolute against the working directory.
 func Detect() (Config, error) {
 	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		if abs, err := filepath.Abs(d); err == nil {
+			d = abs
+		}
 		return Config{ConfigDir: d, GlobalJSON: filepath.Join(d, ".claude.json")}, nil
 	}
 	home, err := os.UserHomeDir()
@@ -114,4 +118,43 @@ func cleanSep(p string, sep byte) string {
 		return s + out
 	}
 	return out
+}
+
+// SamePathKey returns a comparison key for the file-system identity of p: an
+// absolute, clean path with symlinks resolved (for a path that does not
+// exist, its longest existing ancestor is resolved and the rest re-appended),
+// case-folded on darwin and windows. Use it only for comparisons, never as a
+// path to write back.
+func SamePathKey(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		abs = filepath.Clean(p)
+	}
+	key := abs
+	rest := ""
+	cur := abs
+	for {
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			key = filepath.Join(r, rest)
+			break
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
+	key = filepath.Clean(key)
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		key = strings.ToLower(key)
+	}
+	return key
+}
+
+// IsUnderFS reports whether child is parent or nested inside it on disk,
+// comparing SamePathKey of both (symlinks resolved, case-insensitive where
+// the platform's default file system is).
+func IsUnderFS(child, parent string) bool {
+	return isUnder(SamePathKey(child), SamePathKey(parent), filepath.Separator, false)
 }
