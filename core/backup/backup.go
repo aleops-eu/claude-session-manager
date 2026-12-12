@@ -1,0 +1,227 @@
+// Package backup copies files Claude owns into <toolDir>/backups/<ID>/ before
+// any destructive operation, together with a manifest.json describing them.
+package backup
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+)
+
+type Entry struct {
+	Orig   string `json:"orig"`
+	Stored string `json:"stored"` // relative to the backup directory
+	IsDir  bool   `json:"isDir"`
+}
+
+type MoveInfo struct {
+	OldRoot    string   `json:"oldRoot"`
+	NewRoot    string   `json:"newRoot"`
+	SessionIDs []string `json:"sessionIds"`
+}
+
+type Manifest struct {
+	ID           string    `json:"id"`
+	Op           string    `json:"op"` // delete | delete-data | move | rename
+	Created      time.Time `json:"created"`
+	Entries      []Entry   `json:"entries"`
+	HistoryLines []byte    `json:"historyLines,omitempty"`
+	Move         *MoveInfo `json:"move,omitempty"`
+	TrashedRoot  string    `json:"trashedRoot,omitempty"`
+}
+
+const manifestName = "manifest.json"
+
+func backupsDir(toolDir string) string { return filepath.Join(toolDir, "backups") }
+
+func newID(now time.Time) (string, error) {
+	var b [2]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return now.Format("20060102-150405") + "-" + hex.EncodeToString(b[:]), nil
+}
+
+// Create copies the existing paths into a new backup and writes its manifest.
+// Missing paths are skipped. On any error the partial backup is removed.
+func Create(toolDir, op string, paths []string) (m *Manifest, err error) {
+	now := time.Now()
+	id, err := newID(now)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(backupsDir(toolDir), id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			os.RemoveAll(dir) // only our own partial backup dir
+			m = nil
+		}
+	}()
+	m = &Manifest{ID: id, Op: op, Created: now, Entries: []Entry{}}
+	n := 0
+	for _, p := range paths {
+		st, lerr := os.Lstat(p)
+		if errors.Is(lerr, fs.ErrNotExist) {
+			continue
+		}
+		if lerr != nil {
+			return nil, lerr
+		}
+		n++
+		stored := filepath.Join("files", fmt.Sprintf("%04d", n), filepath.Base(p))
+		if err := copyTree(p, filepath.Join(dir, stored)); err != nil {
+			return nil, err
+		}
+		m.Entries = append(m.Entries, Entry{Orig: p, Stored: stored, IsDir: st.IsDir()})
+	}
+	if err := m.Save(toolDir); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func copyTree(src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	st, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	switch {
+	case st.Mode()&os.ModeSymlink != 0:
+		t, err := os.Readlink(src)
+		if err != nil {
+			return err
+		}
+		return os.Symlink(t, dst)
+	case st.IsDir():
+		if err := os.Mkdir(dst, 0o700); err != nil {
+			return err
+		}
+		ents, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, e := range ents {
+			if err := copyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+				return err
+			}
+		}
+		if err := os.Chmod(dst, st.Mode().Perm()); err != nil {
+			return err
+		}
+		return os.Chtimes(dst, st.ModTime(), st.ModTime())
+	case st.Mode().IsRegular():
+		in, err := os.Open(src)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		if err := out.Close(); err != nil {
+			return err
+		}
+		if err := os.Chmod(dst, st.Mode().Perm()); err != nil {
+			return err
+		}
+		return os.Chtimes(dst, st.ModTime(), st.ModTime())
+	default:
+		return fmt.Errorf("backup: unsupported file type: %s", src)
+	}
+}
+
+// Save (over)writes the manifest of an existing backup.
+func (m *Manifest) Save(toolDir string) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(backupsDir(toolDir), m.ID)
+	tmp := filepath.Join(dir, manifestName+".tmp")
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, manifestName))
+}
+
+func Load(toolDir, id string) (*Manifest, error) {
+	data, err := os.ReadFile(filepath.Join(backupsDir(toolDir), id, manifestName))
+	if err != nil {
+		return nil, err
+	}
+	var m Manifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("backup %s: bad manifest: %w", id, err)
+	}
+	return &m, nil
+}
+
+// List returns valid backups, newest first; dirs with a bad manifest are skipped.
+func List(toolDir string) ([]Manifest, error) {
+	ents, err := os.ReadDir(backupsDir(toolDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Manifest
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		m, err := Load(toolDir, e.Name())
+		if err != nil {
+			continue
+		}
+		out = append(out, *m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
+	return out, nil
+}
+
+// Prune removes backups whose valid manifest is older than maxAge. Dirs with a
+// missing or corrupt manifest are left untouched.
+func Prune(toolDir string, maxAge time.Duration) error {
+	ents, err := os.ReadDir(backupsDir(toolDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	cutoff := time.Now().Add(-maxAge)
+	var firstErr error
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		m, err := Load(toolDir, e.Name())
+		if err != nil || m.ID != e.Name() || !m.Created.Before(cutoff) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(backupsDir(toolDir), e.Name())); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
