@@ -12,12 +12,20 @@ import (
 )
 
 const (
-	foDelete          = 0x3
-	fofSilent         = 0x4
-	fofNoConfirmation = 0x10
-	fofAllowUndo      = 0x40
-	fofNoErrorUI      = 0x400
+	foDelete           = 0x3
+	fofSilent          = 0x4
+	fofNoConfirmation  = 0x10
+	fofAllowUndo       = 0x40
+	fofNoErrorUI       = 0x400
+	fofWantNukeWarning = 0x4000
 )
+
+// SHQUERYRBINFO (natural alignment on 64-bit).
+type shQueryRBInfo struct {
+	CbSize   uint32
+	Size     int64
+	NumItems int64
+}
 
 // SHFILEOPSTRUCTW (packed as on the platform's natural alignment).
 type shFileOpStruct struct {
@@ -31,7 +39,30 @@ type shFileOpStruct struct {
 	ProgressTitle        *uint16
 }
 
-var procSHFileOperationW = windows.NewLazySystemDLL("shell32.dll").NewProc("SHFileOperationW")
+var (
+	shell32                = windows.NewLazySystemDLL("shell32.dll")
+	procSHFileOperationW   = shell32.NewProc("SHFileOperationW")
+	procSHQueryRecycleBinW = shell32.NewProc("SHQueryRecycleBinW")
+)
+
+// checkRecycleBin refuses volumes without a Recycle Bin, where
+// SHFileOperationW would delete permanently.
+func checkRecycleBin(abs string) error {
+	root := windowsVolumeRoot(abs)
+	if root == "" {
+		return fmt.Errorf("trash: cannot determine the volume of %s: %w", abs, ErrUnsupported)
+	}
+	r16, err := windows.UTF16PtrFromString(root)
+	if err != nil {
+		return err
+	}
+	info := shQueryRBInfo{CbSize: uint32(unsafe.Sizeof(shQueryRBInfo{}))}
+	hr, _, _ := procSHQueryRecycleBinW.Call(uintptr(unsafe.Pointer(r16)), uintptr(unsafe.Pointer(&info)))
+	if hr != 0 {
+		return fmt.Errorf("no Recycle Bin on volume %s (0x%x): %w", root, hr, ErrUnsupported)
+	}
+	return nil
+}
 
 func MoveToTrash(path string) error {
 	abs, err := filepath.Abs(path)
@@ -39,6 +70,9 @@ func MoveToTrash(path string) error {
 		return err
 	}
 	if _, err := os.Lstat(abs); err != nil {
+		return err
+	}
+	if err := checkRecycleBin(abs); err != nil {
 		return err
 	}
 	u, err := windows.UTF16FromString(abs)
@@ -49,7 +83,7 @@ func MoveToTrash(path string) error {
 	op := shFileOpStruct{
 		Func:  foDelete,
 		From:  &u[0],
-		Flags: fofAllowUndo | fofNoConfirmation | fofSilent | fofNoErrorUI,
+		Flags: fofAllowUndo | fofNoConfirmation | fofSilent | fofNoErrorUI | fofWantNukeWarning,
 	}
 	r, _, _ := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))
 	if r != 0 {

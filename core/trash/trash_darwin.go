@@ -8,7 +8,23 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
+
+// checkTrashableFS refuses network volumes, where Finder/trash delete
+// immediately instead of moving to the Trash.
+func checkTrashableFS(abs string) error {
+	var st unix.Statfs_t
+	if err := unix.Statfs(abs, &st); err != nil {
+		return fmt.Errorf("trash: statfs %s: %w", abs, err)
+	}
+	name := unix.ByteSliceToString(st.Fstypename[:])
+	if isNetworkFS(name) {
+		return fmt.Errorf("network volume (%s): Trash would delete immediately: %w", name, ErrUnsupported)
+	}
+	return nil
+}
 
 func MoveToTrash(path string) error {
 	abs, err := filepath.Abs(path)
@@ -16,6 +32,9 @@ func MoveToTrash(path string) error {
 		return err
 	}
 	if _, err := os.Lstat(abs); err != nil {
+		return err
+	}
+	if err := checkTrashableFS(abs); err != nil {
 		return err
 	}
 	var out []byte
