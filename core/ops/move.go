@@ -125,7 +125,7 @@ func PlanMoveInto(env Env, ids []string, parent string) ([]Plan, error) {
 
 func nestedInOther(s session.Session, ss []session.Session) bool {
 	for _, o := range ss {
-		if o.Root != "" && o.Root != s.Root && paths.IsUnder(s.Root, o.Root) {
+		if o.Root != "" && paths.SamePathKey(o.Root) != paths.SamePathKey(s.Root) && paths.IsUnderFS(s.Root, o.Root) {
 			return true
 		}
 	}
@@ -133,8 +133,9 @@ func nestedInOther(s session.Session, ss []session.Session) bool {
 }
 
 func hasRoot(ss []session.Session, root string) bool {
+	key := paths.SamePathKey(root)
 	for _, s := range ss {
-		if s.Root == root {
+		if s.Root != "" && paths.SamePathKey(s.Root) == key {
 			return true
 		}
 	}

@@ -15,11 +15,12 @@ import (
 // moveToTrash is replaced in tests.
 var moveToTrash = trash.MoveToTrash
 
-// AffectedUnder returns every session whose root is root or inside it.
+// AffectedUnder returns every session whose root is root or inside it on disk
+// (symlinks resolved, case-insensitive where the platform is).
 func AffectedUnder(env Env, root string) []session.Session {
 	var out []session.Session
 	for _, s := range env.Sessions {
-		if s.Root != "" && paths.IsUnder(s.Root, root) {
+		if s.Root != "" && paths.IsUnderFS(s.Root, root) {
 			out = append(out, s)
 		}
 	}
@@ -154,7 +155,7 @@ func recheckProcsUnder(env Env, root string) error {
 	}
 	var bs []Blocker
 	for _, pr := range ps {
-		if pr.Cwd != "" && paths.IsUnder(pr.Cwd, root) {
+		if pr.Cwd != "" && paths.IsUnderFS(pr.Cwd, root) {
 			bs = append(bs, Blocker{pr.SessionID, fmt.Sprintf("a Claude process is running inside the project folder (pid %d)", pr.PID)})
 		}
 	}

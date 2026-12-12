@@ -65,9 +65,10 @@ func planWithData(env ops.Env, ids []string) ([]ops.Plan, error) {
 			if i == j || p.Root == "" || q.Root == "" {
 				continue
 			}
-			if p.Root == q.Root && j < i {
+			same := paths.SamePathKey(p.Root) == paths.SamePathKey(q.Root)
+			if same && j < i {
 				dup = true
-			} else if p.Root != q.Root && paths.IsUnder(p.Root, q.Root) {
+			} else if !same && paths.IsUnderFS(p.Root, q.Root) {
 				dup = true
 			}
 		}

@@ -397,3 +397,25 @@ func TestRestore_NoTTY_Exit4_DryRun(t *testing.T) {
 		t.Error("restored without confirmation")
 	}
 }
+
+func TestPlanWithData_SymlinkedNestedCollapsed(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "lnk")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip("no symlinks")
+	}
+	a := f.AddSession(root, testfix.SessionOpts{})
+	b := f.AddSession(filepath.Join(link, "sub"), testfix.SessionOpts{})
+	ss, err := session.Scan(f.Config(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, err := planWithData(ops.Env{Cfg: f.Config(), ToolDir: t.TempDir(), Sessions: ss}, []string{b, a})
+	if err != nil || len(plans) != 1 || plans[0].Target.ID != a {
+		t.Fatalf("err=%v plans=%d", err, len(plans))
+	}
+}
