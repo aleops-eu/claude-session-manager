@@ -12,6 +12,8 @@ func TestEncodeProjectDir(t *testing.T) {
 		"/Users/a/git/claude-session-manager": "-Users-a-git-claude-session-manager",
 		"/var/folders/6m/p0g_n8/T":            "-var-folders-6m-p0g-n8-T",
 		`C:\Users\a\my proj`:                  "C--Users-a-my-proj",
+		"/p/😀":                                "-p---",
+		"/p/ü":                                "-p--",
 	}
 	for in, want := range cases {
 		got, err := EncodeProjectDir(in)
@@ -21,6 +23,9 @@ func TestEncodeProjectDir(t *testing.T) {
 	}
 	if _, err := EncodeProjectDir(strings.Repeat("a", 200)); err != nil {
 		t.Errorf("200 chars must be ok: %v", err)
+	}
+	if _, err := EncodeProjectDir(strings.Repeat("a", 199) + "😀"); !errors.Is(err, ErrPathTooLong) {
+		t.Errorf("astral char counts as 2 units: %v", err)
 	}
 	if _, err := EncodeProjectDir(strings.Repeat("a", 201)); !errors.Is(err, ErrPathTooLong) {
 		t.Errorf("want ErrPathTooLong, got %v", err)
@@ -60,5 +65,30 @@ func TestDetect(t *testing.T) {
 	}
 	if c.ProjectsDir() != filepath.Join(home, ".claude", "projects") {
 		t.Errorf("ProjectsDir=%s", c.ProjectsDir())
+	}
+}
+
+func TestIsUnderPure(t *testing.T) {
+	cases := []struct {
+		child, parent string
+		sep           byte
+		fold, want    bool
+	}{
+		{`c:\users\a\b`, `C:\Users\A`, '\\', true, true},
+		{`C:\foobar`, `C:\foo`, '\\', true, false},
+		{`C:/Users/a/b`, `C:\Users\a`, '\\', true, true},
+		{`C:\foo\x`, `C:\`, '\\', true, true},
+		{"/a/foo/bar", "/a/foo/", '/', false, true},
+		{"/a/foo", "/", '/', false, true},
+		{"/a/foo/../bar", "/a/foo", '/', false, false},
+		{"/a/foo/bar/..", "/a/foo", '/', false, true},
+		{"/a/foo/../foo/x", "/a/foo", '/', false, true},
+		{"/a/Foo/bar", "/a/foo", '/', false, false},
+		{"/a/foo", "/a/foo/bar", '/', false, false},
+	}
+	for _, c := range cases {
+		if got := isUnder(c.child, c.parent, c.sep, c.fold); got != c.want {
+			t.Errorf("isUnder(%q,%q,%q,%v)=%v want %v", c.child, c.parent, c.sep, c.fold, got, c.want)
+		}
 	}
 }

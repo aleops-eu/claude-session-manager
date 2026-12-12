@@ -43,16 +43,22 @@ func (c Config) SessionsDir() string    { return filepath.Join(c.ConfigDir, "ses
 func (c Config) HistoryFile() string    { return filepath.Join(c.ConfigDir, "history.jsonl") }
 func (c Config) SettingsFile() string   { return filepath.Join(c.ConfigDir, "settings.json") }
 
-// EncodeProjectDir replaces every character outside [A-Za-z0-9] with '-'.
+// EncodeProjectDir mimics JavaScript str.replace(/[^a-zA-Z0-9]/g, "-"): every
+// UTF-16 code unit outside [A-Za-z0-9] becomes '-' (an astral character gives
+// two). The 200 limit counts UTF-16 code units.
 func EncodeProjectDir(abs string) (string, error) {
 	var b strings.Builder
 	n := 0
 	for _, r := range abs {
-		n++
+		units := 1
+		if r > 0xFFFF {
+			units = 2
+		}
+		n += units
 		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
 			b.WriteRune(r)
 		} else {
-			b.WriteByte('-')
+			b.WriteString(strings.Repeat("-", units))
 		}
 	}
 	if n > maxEncodedLen {
@@ -64,16 +70,48 @@ func EncodeProjectDir(abs string) (string, error) {
 // IsUnder reports whether child equals parent or is nested inside it, on a
 // path-segment boundary. Case-insensitive on Windows.
 func IsUnder(child, parent string) bool {
-	child, parent = filepath.Clean(child), filepath.Clean(parent)
-	if runtime.GOOS == "windows" {
+	return isUnder(child, parent, filepath.Separator, runtime.GOOS == "windows")
+}
+
+// isUnder is the pure comparison, parameterised by separator and case folding.
+func isUnder(child, parent string, sep byte, fold bool) bool {
+	child, parent = cleanSep(child, sep), cleanSep(parent, sep)
+	if fold {
 		child, parent = strings.ToLower(child), strings.ToLower(parent)
 	}
 	if child == parent {
 		return true
 	}
-	sep := string(filepath.Separator)
-	if !strings.HasSuffix(parent, sep) {
-		parent += sep
+	if !strings.HasSuffix(parent, string(sep)) {
+		parent += string(sep)
 	}
 	return strings.HasPrefix(child, parent)
+}
+
+// cleanSep lexically cleans p using sep (accepting '/' too when sep is '\\').
+func cleanSep(p string, sep byte) string {
+	if sep == '\\' {
+		p = strings.ReplaceAll(p, "/", "\\")
+	}
+	s := string(sep)
+	rooted := strings.HasPrefix(p, s)
+	var stack []string
+	for _, part := range strings.Split(p, s) {
+		switch {
+		case part == "" || part == ".":
+		case part == "..":
+			if len(stack) > 0 && stack[len(stack)-1] != ".." && !strings.HasSuffix(stack[len(stack)-1], ":") {
+				stack = stack[:len(stack)-1]
+			} else if !rooted {
+				stack = append(stack, part)
+			}
+		default:
+			stack = append(stack, part)
+		}
+	}
+	out := strings.Join(stack, s)
+	if rooted {
+		return s + out
+	}
+	return out
 }
