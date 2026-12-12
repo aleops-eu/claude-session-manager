@@ -15,7 +15,7 @@ import (
 
 // Fix is a fake CONFIG_DIR plus a scratch area for project roots.
 type Fix struct {
-	t        *testing.T
+	t        testing.TB
 	cfg      paths.Config
 	projects string
 	n        int
@@ -37,7 +37,7 @@ type SessionOpts struct {
 const version = "2.1.346"
 
 // New creates an isolated fake CONFIG_DIR under t.TempDir().
-func New(t *testing.T) *Fix {
+func New(t testing.TB) *Fix {
 	t.Helper()
 	base := t.TempDir()
 	f := &Fix{t: t, projects: filepath.Join(base, "work")}
