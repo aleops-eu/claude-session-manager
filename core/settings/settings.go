@@ -162,6 +162,10 @@ func Set(path, key string, value any, scope Scope) error {
 		}
 	} else if !errors.Is(err, os.ErrExist) {
 		return err
+	} else if _, serr := os.Stat(path); errors.Is(serr, os.ErrNotExist) {
+		return fmt.Errorf("%s is a symlink to a missing file; not writing", path)
+	} else if serr != nil {
+		return serr
 	}
 	return sharedfile.GuardedRewrite(path, func(old []byte) ([]byte, error) {
 		obj, err := decode(old)

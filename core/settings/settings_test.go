@@ -150,3 +150,14 @@ func TestCleanupPreview(t *testing.T) {
 		t.Fatal(n, b)
 	}
 }
+
+func TestSet_DanglingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "settings.json")
+	if err := os.Symlink(filepath.Join(dir, "missing", "real.json"), p); err != nil {
+		t.Skip("no symlinks")
+	}
+	if err := Set(p, KeyCleanupPeriodDays, 5, ScopeUser); err == nil {
+		t.Fatal("dangling symlink: want error, got success")
+	}
+}
