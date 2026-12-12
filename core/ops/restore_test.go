@@ -45,7 +45,7 @@ func TestRestore_Delete(t *testing.T) {
 	if err != nil || len(rp.Blockers) != 0 || rp.Op != "restore-delete" {
 		t.Fatal(err, rp.Blockers, rp.Op)
 	}
-	if err := ApplyRestore(env, rp); err != nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err != nil {
 		t.Fatal(err)
 	}
 	got := scanByID(t, f)[a]
@@ -64,7 +64,7 @@ func TestRestore_Delete(t *testing.T) {
 	if err != nil || len(rp2.Blockers) == 0 {
 		t.Errorf("second restore must be blocked: %v %v", err, rp2.Blockers)
 	}
-	if err := ApplyRestore(env, rp2); err == nil {
+	if err := ApplyRestore(env, rp2, consentAll(rp2)); err == nil {
 		t.Error("apply of blocked plan succeeded")
 	}
 }
@@ -82,7 +82,7 @@ func TestRestore_DeleteMissingHistoryCreated(t *testing.T) {
 	}
 	os.Remove(f.Config().HistoryFile())
 	rp, _ := PlanRestore(env, m.ID)
-	if err := ApplyRestore(env, rp); err != nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err != nil {
 		t.Fatal(err)
 	}
 	if h := mustRead(t, f.Config().HistoryFile()); !strings.Contains(h, a) {
@@ -113,7 +113,7 @@ func TestRestore_DeleteData_FolderStillTrashed(t *testing.T) {
 	if !hasWarning(rp.Warnings, "Move the folder "+root+" back out of the Trash first; otherwise the restored sessions will show 'folder missing'") {
 		t.Errorf("warnings = %v", rp.Warnings)
 	}
-	if err := ApplyRestore(env, rp); err != nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err != nil {
 		t.Fatal(err)
 	}
 	if s := scanByID(t, f)[a]; !s.RootMissing {
@@ -146,7 +146,7 @@ func TestRestore_Move(t *testing.T) {
 	if err != nil || len(rp.Blockers) != 0 || rp.Op != "restore-move" {
 		t.Fatal(err, rp.Blockers, rp.Op)
 	}
-	if err := ApplyRestore(env, rp); err != nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err != nil {
 		t.Fatal(err)
 	}
 	present(t, filepath.Join(root, "main.go"))
@@ -191,14 +191,14 @@ func TestRestore_Conflict(t *testing.T) {
 	if err != nil || len(rp.Blockers) == 0 || !strings.Contains(rp.Blockers[0].Reason, file) {
 		t.Fatalf("%v %v", err, rp.Blockers)
 	}
-	if err := ApplyRestore(env, rp); err == nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err == nil {
 		t.Error("apply must fail")
 	}
 	// conflict appearing after planning is caught at apply
 	os.Remove(file)
 	rp, _ = PlanRestore(env, m.ID)
 	os.WriteFile(file, []byte("new\n"), 0o600)
-	if err := ApplyRestore(env, rp); err == nil || mustRead(t, file) != "new\n" {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err == nil || mustRead(t, file) != "new\n" {
 		t.Errorf("recheck failed: %v", err)
 	}
 }
@@ -225,7 +225,7 @@ func TestRestore_RefusesOutsideConfig(t *testing.T) {
 		t.Fatalf("plan must block: %v %v", err, rp.Blockers)
 	}
 	rp.Blockers = nil // even a tampered plan must be refused at apply
-	if err := ApplyRestore(env, rp); err == nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err == nil {
 		t.Error("expected refusal")
 	}
 	gone(t, out)
@@ -247,7 +247,7 @@ func TestRestore_RunningSessionBlocksWithFreshEnv(t *testing.T) {
 		t.Fatal(err, rp.Blockers)
 	}
 	f.AddRunning(os.Getpid(), a, root)
-	err = ApplyRestore(env, rp)
+	err = ApplyRestore(env, rp, consentAll(rp))
 	if !errors.Is(err, ErrBlocked) {
 		t.Fatalf("err = %v", err)
 	}
@@ -270,7 +270,7 @@ func TestRestore_PartialFailureRollsBack(t *testing.T) {
 	if err != nil || len(rp.Blockers) != 0 {
 		t.Fatal(err, rp.Blockers)
 	}
-	if err := ApplyRestore(env, rp); err == nil {
+	if err := ApplyRestore(env, rp, consentAll(rp)); err == nil {
 		t.Fatal("expected error")
 	}
 	gone(t, o1)

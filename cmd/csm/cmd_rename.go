@@ -36,7 +36,7 @@ func (a *app) renameCmd() *cobra.Command {
 				return nil
 			}
 			if err := ops.ApplyRename(env, p, args[1]); err != nil {
-				return applyError(err, nil)
+				return a.applyError(err, nil, p.Op)
 			}
 			a.printf("Renamed %s to %q.\n", short(ids[0]), args[1])
 			for _, w := range p.Warnings {

@@ -11,7 +11,8 @@ import (
 )
 
 func (a *app) restoreCmd() *cobra.Command {
-	var list, dryRun bool
+	var list bool
+	var o mutOpts
 	cmd := &cobra.Command{
 		Use:   "restore --list | restore <backup-id>",
 		Short: "List backups or undo an operation",
@@ -48,12 +49,10 @@ func (a *app) restoreCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			a.printPlan(p)
-			if len(p.Blockers) > 0 {
-				return &exitErr{code: exitBlocked, msg: "Blocked: nothing was changed."}
-			}
-			if dryRun {
-				return nil
+			// Sessions that appeared in a moved folder since the move are
+			// not covered by the backup: they need --yes-all-sessions.
+			if err := a.gate([]ops.Plan{p}, o, nil); err != nil {
+				return err
 			}
 			ok, err := a.confirm("Restore this backup?")
 			if err != nil {
@@ -63,14 +62,15 @@ func (a *app) restoreCmd() *cobra.Command {
 				a.printf("Cancelled.\n")
 				return nil
 			}
-			if err := ops.ApplyRestore(env, p); err != nil {
-				return applyError(err, nil)
+			if err := ops.ApplyRestore(env, p, consentFor(p, o)); err != nil {
+				return a.applyError(err, nil, p.Op)
 			}
 			a.report(nil, p)
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&list, "list", false, "list backups")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the plan and exit")
+	cmd.Flags().BoolVar(&o.yesAll, "yes-all-sessions", false, "also move back sessions started in the moved folder since")
+	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "print the plan and exit")
 	return cmd
 }

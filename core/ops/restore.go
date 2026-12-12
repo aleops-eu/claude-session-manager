@@ -51,7 +51,7 @@ func PlanRestore(env Env, id string) (Plan, error) {
 		for _, e := range m.Entries {
 			if err := assertUnderConfig(env, e.Orig); err != nil {
 				block(err.Error())
-			} else if _, err := os.Lstat(e.Orig); err == nil {
+			} else if _, err := os.Lstat(e.Orig); err == nil && !sameAsStored(env, m, e) {
 				block(e.Orig + " already exists")
 			}
 		}
@@ -75,14 +75,51 @@ func planRestoreMove(env Env, m *backup.Manifest) (Plan, error) {
 		return Plan{Blockers: []Blocker{{Reason: "backup has no move information"}}}, nil
 	}
 	sid := m.Move.SessionIDs[0]
-	if _, ok := find(env, sid); !ok {
+	s, ok := find(env, sid)
+	if !ok {
 		return Plan{Blockers: []Blocker{{SessionID: sid, Reason: "session " + shortID(sid) + " no longer exists"}}}, nil
 	}
-	return PlanMove(env, sid, m.Move.OldRoot)
+	if s.Root == "" || paths.SamePathKey(s.Root) != paths.SamePathKey(m.Move.NewRoot) {
+		return Plan{Blockers: []Blocker{{SessionID: sid, Reason: "session is no longer at " + m.Move.NewRoot}}}, nil
+	}
+	mp, err := PlanMove(env, sid, m.Move.OldRoot)
+	if err != nil {
+		return mp, err
+	}
+	// Only the sessions of the original move are consented by the backup;
+	// sessions that appeared in the folder since need the caller's consent.
+	moved := map[string]bool{}
+	for _, id := range m.Move.SessionIDs {
+		moved[id] = true
+	}
+	for i := range mp.Affected {
+		mp.Affected[i].Locked = moved[mp.Affected[i].Session.ID]
+	}
+	return mp, nil
 }
 
-// ApplyRestore re-checks the plan against the current disk and restores the backup.
-func ApplyRestore(env Env, p Plan) error {
+// sameAsStored reports whether the original path of a file entry still exists
+// as a regular file byte-identical to its stored copy (e.g. after a half-done
+// delete). Directories are never considered identical.
+func sameAsStored(env Env, m *backup.Manifest, e backup.Entry) bool {
+	if e.IsDir {
+		return false
+	}
+	stored := filepath.Join(env.ToolDir, "backups", m.ID, e.Stored)
+	a, err1 := os.Lstat(e.Orig)
+	b, err2 := os.Lstat(stored)
+	if err1 != nil || err2 != nil || !a.Mode().IsRegular() || !b.Mode().IsRegular() || a.Size() != b.Size() {
+		return false
+	}
+	x, err1 := os.ReadFile(e.Orig)
+	y, err2 := os.ReadFile(stored)
+	return err1 == nil && err2 == nil && bytes.Equal(x, y)
+}
+
+// ApplyRestore re-checks the plan against the current disk and restores the
+// backup. For a move, c must consent to every affected session that was not
+// part of the original move; it is ignored for other operations.
+func ApplyRestore(env Env, p Plan, c Consent) error {
 	if len(p.Blockers) > 0 {
 		return blockedErr(p.Blockers)
 	}
@@ -95,14 +132,14 @@ func ApplyRestore(env Env, p Plan) error {
 	}
 	switch m.Op {
 	case "move":
-		return applyRestoreMove(env, m)
+		return applyRestoreMove(env, m, p, c)
 	case "delete", "delete-data":
 		return applyRestoreFiles(env, m)
 	}
 	return fmt.Errorf("%w: backup of %q cannot be restored", ErrBlocked, m.Op)
 }
 
-func applyRestoreMove(env Env, m *backup.Manifest) error {
+func applyRestoreMove(env Env, m *backup.Manifest, p Plan, c Consent) error {
 	mp, err := planRestoreMove(env, m)
 	if err != nil {
 		return err
@@ -110,11 +147,29 @@ func applyRestoreMove(env Env, m *backup.Manifest) error {
 	if len(mp.Blockers) > 0 {
 		return blockedErr(mp.Blockers)
 	}
-	c := Consent{Sessions: map[string]bool{}}
-	for _, a := range mp.Affected {
-		c.Sessions[a.Session.ID] = true
+	planned := map[string]bool{}
+	for _, a := range p.Affected {
+		planned[a.Session.ID] = true
 	}
-	if _, err := ApplyMove(env, mp, c); err != nil {
+	same := len(planned) == len(mp.Affected)
+	for _, a := range mp.Affected {
+		same = same && planned[a.Session.ID]
+	}
+	if !same {
+		return fmt.Errorf("%w: the sessions in %s changed since planning; plan the restore again", ErrBlocked, m.Move.NewRoot)
+	}
+	full := Consent{Sessions: map[string]bool{}}
+	var missing []string
+	for _, a := range mp.Affected {
+		if !a.Locked && !c.Sessions[a.Session.ID] {
+			missing = append(missing, a.Session.ID)
+		}
+		full.Sessions[a.Session.ID] = true
+	}
+	if len(missing) > 0 {
+		return &ConsentMissingError{Missing: missing}
+	}
+	if _, err := ApplyMove(env, mp, full); err != nil {
 		return err
 	}
 	return markRestored(env, m)
@@ -163,12 +218,16 @@ func recheckManifestRunning(env Env, m *backup.Manifest) error {
 }
 
 func applyRestoreFiles(env Env, m *backup.Manifest) error {
-	for _, e := range m.Entries {
+	skip := map[int]bool{} // originals still present and identical to the backup
+	for i, e := range m.Entries {
 		if err := assertUnderConfig(env, e.Orig); err != nil {
 			return err
 		}
 		if _, err := os.Lstat(e.Orig); err == nil {
-			return fmt.Errorf("%w: %s already exists", ErrBlocked, e.Orig)
+			if !sameAsStored(env, m, e) {
+				return fmt.Errorf("%w: %s already exists", ErrBlocked, e.Orig)
+			}
+			skip[i] = true
 		}
 	}
 	if err := recheckManifestRunning(env, m); err != nil {
@@ -185,7 +244,10 @@ func applyRestoreFiles(env Env, m *backup.Manifest) error {
 		}
 		return errors.Join(errs...)
 	}
-	for _, e := range m.Entries {
+	for i, e := range m.Entries {
+		if skip[i] {
+			continue
+		}
 		made, err := mkParents(env, filepath.Dir(e.Orig))
 		created = append(created, made...)
 		if err != nil {

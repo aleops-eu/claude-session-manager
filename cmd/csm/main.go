@@ -206,8 +206,11 @@ func (a *app) printPlan(p ops.Plan) {
 		}
 		a.printf("%s\n", line)
 	}
-	if len(p.Affected) > 0 {
-		a.printf("  (+ = also affected, not selected)\n")
+	for _, x := range p.Affected {
+		if !x.Locked {
+			a.printf("  (+ = also affected, not selected)\n")
+			break
+		}
 	}
 	if p.MemoryDeletable {
 		a.printf("  Project memory can also be deleted (--include-memory).\n")
@@ -347,30 +350,47 @@ func (a *app) runPlans(plans []ops.Plan, o mutOpts, ids []string, apply func(ops
 		}
 		m, err := apply(p, consentFor(p, o))
 		if err != nil {
-			return applyError(err, m)
+			return a.applyError(err, m, p.Op)
 		}
 		a.report(m, p)
 	}
 	return nil
 }
 
-func applyError(err error, m *backup.Manifest) error {
+// applyError maps an apply failure to an exit code and message. Whenever a
+// backup was made it is named: with a restore hint, except after a failed
+// move rollback, whose backup only holds the original Claude files.
+func (a *app) applyError(err error, m *backup.Manifest, op string) error {
+	id := ""
+	if m != nil {
+		id = m.ID
+		if m.Op != "" {
+			op = m.Op
+		}
+	}
 	var rb *ops.RollbackError
+	isRB := errors.As(err, &rb)
+	if isRB && id == "" {
+		id = rb.BackupID
+	}
+	hint := ""
 	switch {
-	case errors.As(err, &rb):
-		msg := "Error: " + err.Error()
-		id := rb.BackupID
-		if m != nil && m.ID != "" {
-			id = m.ID
-		}
-		if id != "" {
-			msg += fmt.Sprintf("\nBackup: %s. To recover run: csm restore %s", id, id)
-		}
-		return &exitErr{code: exitError, msg: msg}
+	case id == "":
+	case isRB && (op == "move" || op == "restore-move"):
+		hint = fmt.Sprintf("\nOriginal Claude files are in %s; see manifest.json there.",
+			filepath.Join(a.toolDir, "backups", id, "files"))
+	default:
+		hint = fmt.Sprintf("\nBackup: %s. To recover run: csm restore %s", id, id)
+	}
+	switch {
+	case isRB:
+		return &exitErr{code: exitError, msg: "Error: " + err.Error() + hint}
 	case errors.Is(err, ops.ErrBlocked):
-		return &exitErr{code: exitBlocked, msg: "Blocked: " + err.Error()}
+		return &exitErr{code: exitBlocked, msg: "Blocked: " + err.Error() + hint}
 	case errors.Is(err, ops.ErrConsentMissing):
-		return &exitErr{code: exitOthers, msg: err.Error()}
+		return &exitErr{code: exitOthers, msg: err.Error() + hint}
+	case hint != "":
+		return &exitErr{code: exitError, msg: "Error: " + err.Error() + hint}
 	}
 	return err
 }

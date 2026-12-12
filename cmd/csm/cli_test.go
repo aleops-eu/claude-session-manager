@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/ops"
 	"github.com/alexleyn/csm/core/paths"
@@ -324,7 +325,7 @@ func TestRename_DryRunAndBlocked(t *testing.T) {
 
 func TestApplyError_RollbackError(t *testing.T) {
 	rb := &ops.RollbackError{Cause: errors.New("boom"), Left: []string{"x in y"}, BackupID: "bk1"}
-	err := applyError(rb, &backup.Manifest{ID: "bk1"})
+	err := (&app{}).applyError(rb, &backup.Manifest{ID: "bk1"}, "delete-data")
 	var ee *exitErr
 	if !errors.As(err, &ee) || ee.code != 1 {
 		t.Fatalf("%v", err)
@@ -417,5 +418,81 @@ func TestPlanWithData_SymlinkedNestedCollapsed(t *testing.T) {
 	plans, err := planWithData(ops.Env{Cfg: f.Config(), ToolDir: t.TempDir(), Sessions: ss}, []string{b, a})
 	if err != nil || len(plans) != 1 || plans[0].Target.ID != a {
 		t.Fatalf("err=%v plans=%d", err, len(plans))
+	}
+}
+
+func TestApplyError_NonRollbackWithManifest(t *testing.T) {
+	a := &app{toolDir: "/tool"}
+	err := a.applyError(errors.New("remove failed"), &backup.Manifest{ID: "bk2", Op: "delete-data"}, "delete-data")
+	var ee *exitErr
+	if !errors.As(err, &ee) || ee.code != 1 {
+		t.Fatalf("%v", err)
+	}
+	if !strings.Contains(ee.msg, "remove failed") || !strings.Contains(ee.msg, "Backup: bk2. To recover run: csm restore bk2") {
+		t.Errorf("msg %q", ee.msg)
+	}
+	// blocked/consent errors keep their exit codes but still name the backup
+	err = a.applyError(fmt.Errorf("%w: x", ops.ErrBlocked), &backup.Manifest{ID: "bk3"}, "delete-data")
+	if !errors.As(err, &ee) || ee.code != 2 || !strings.Contains(ee.msg, "csm restore bk3") {
+		t.Errorf("blocked: %v", err)
+	}
+}
+
+func TestApplyError_MoveRollbackNoRestoreHint(t *testing.T) {
+	a := &app{toolDir: "/tool"}
+	rb := &ops.RollbackError{Cause: errors.New("boom"), Left: []string{"x in y"}, BackupID: "bk1"}
+	err := a.applyError(rb, &backup.Manifest{ID: "bk1", Op: "move"}, "move")
+	var ee *exitErr
+	if !errors.As(err, &ee) || ee.code != 1 {
+		t.Fatalf("%v", err)
+	}
+	want := "Original Claude files are in " + filepath.Join("/tool", "backups", "bk1", "files") + "; see manifest.json there."
+	if strings.Contains(ee.msg, "csm restore") || !strings.Contains(ee.msg, want) {
+		t.Errorf("msg %q", ee.msg)
+	}
+}
+
+func TestRestoreMove_NewSessionNeedsYesAll(t *testing.T) {
+	e := newEnv(t)
+	dest := filepath.Join(e.home, "dest")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := e.run("mv", e.b, "--into", dest, "-y"); code != 0 {
+		t.Fatalf("mv: %d %s", code, errs)
+	}
+	out, _, _ := e.run("restore", "--list")
+	id := strings.Fields(strings.Split(strings.TrimSpace(out), "\n")[1])[0]
+	late := filepath.Join(dest, "beta", "late")
+	if err := os.MkdirAll(late, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.f.AddSession(late, testfix.SessionOpts{})
+	if _, _, code := e.run("restore", id, "-y"); code != 3 {
+		t.Fatalf("want 3, got %d", code)
+	}
+	if _, err := os.Stat(e.rootB); err == nil {
+		t.Fatal("restored without --yes-all-sessions")
+	}
+	if _, errs, code := e.run("restore", id, "-y", "--yes-all-sessions"); code != 0 {
+		t.Fatalf("code %d: %s", code, errs)
+	}
+	if _, err := os.Stat(e.rootB); err != nil {
+		t.Fatal("not restored")
+	}
+}
+
+func TestPrintPlan_LegendOnlyWithPlusRows(t *testing.T) {
+	var buf bytes.Buffer
+	a := &app{out: &buf}
+	s := session.Session{ID: "11111111-0000"}
+	a.printPlan(ops.Plan{Op: "delete", Affected: []ops.Affected{{Session: s, Locked: true}}})
+	if strings.Contains(buf.String(), "+ = also affected") {
+		t.Errorf("legend without + rows: %q", buf.String())
+	}
+	buf.Reset()
+	a.printPlan(ops.Plan{Op: "delete", Affected: []ops.Affected{{Session: s, Locked: true}, {Session: s}}})
+	if !strings.Contains(buf.String(), "+ = also affected") {
+		t.Errorf("legend missing: %q", buf.String())
 	}
 }
