@@ -43,6 +43,7 @@ type Plan struct {
 	Warnings        []string
 	MemoryDeletable bool // the last session(s) of every touched project are being deleted
 	Remove          []string
+	BackupID        string // restore plans: the backup being restored
 }
 
 // Consent records what the user agreed to.

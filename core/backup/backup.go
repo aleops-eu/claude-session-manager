@@ -37,6 +37,7 @@ type Manifest struct {
 	Move         *MoveInfo `json:"move,omitempty"`
 	TrashedRoot  string    `json:"trashedRoot,omitempty"`
 	Warnings     []string  `json:"warnings,omitempty"` // non-fatal issues of a completed operation
+	RestoredAt   time.Time `json:"restoredAt,omitempty"`
 }
 
 const manifestName = "manifest.json"
