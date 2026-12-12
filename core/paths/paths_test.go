@@ -1,0 +1,64 @@
+package paths
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestEncodeProjectDir(t *testing.T) {
+	cases := map[string]string{
+		"/Users/a/git/claude-session-manager": "-Users-a-git-claude-session-manager",
+		"/var/folders/6m/p0g_n8/T":            "-var-folders-6m-p0g-n8-T",
+		`C:\Users\a\my proj`:                  "C--Users-a-my-proj",
+	}
+	for in, want := range cases {
+		got, err := EncodeProjectDir(in)
+		if err != nil || got != want {
+			t.Errorf("EncodeProjectDir(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	if _, err := EncodeProjectDir(strings.Repeat("a", 200)); err != nil {
+		t.Errorf("200 chars must be ok: %v", err)
+	}
+	if _, err := EncodeProjectDir(strings.Repeat("a", 201)); !errors.Is(err, ErrPathTooLong) {
+		t.Errorf("want ErrPathTooLong, got %v", err)
+	}
+}
+
+func TestIsUnder(t *testing.T) {
+	cases := []struct {
+		child, parent string
+		want          bool
+	}{
+		{"/a/foo", "/a/foo", true},
+		{"/a/foo/bar", "/a/foo", true},
+		{"/a/foobar", "/a/foo", false},
+		{"/a/f o/ü", "/a/f o", true},
+	}
+	for _, c := range cases {
+		if got := IsUnder(c.child, c.parent); got != c.want {
+			t.Errorf("IsUnder(%q,%q)=%v want %v", c.child, c.parent, got, c.want)
+		}
+	}
+}
+
+func TestDetect(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "/x")
+	c, err := Detect()
+	if err != nil || c.ConfigDir != "/x" || c.GlobalJSON != filepath.Join("/x", ".claude.json") {
+		t.Fatalf("env: %+v %v", c, err)
+	}
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	c, err = Detect()
+	if err != nil || c.ConfigDir != filepath.Join(home, ".claude") || c.GlobalJSON != filepath.Join(home, ".claude.json") {
+		t.Fatalf("home: %+v %v", c, err)
+	}
+	if c.ProjectsDir() != filepath.Join(home, ".claude", "projects") {
+		t.Errorf("ProjectsDir=%s", c.ProjectsDir())
+	}
+}
