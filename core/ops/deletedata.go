@@ -126,11 +126,40 @@ func ApplyDeleteWithData(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 		return nil, fmt.Errorf("backup: %w", err)
 	}
 	if err := recheckRunning(env, ss); err != nil {
-		return m, err
+		discardBackup(env, m)
+		return nil, err
+	}
+	if err := recheckProcsUnder(env, p.Root); err != nil {
+		discardBackup(env, m)
+		return nil, err
 	}
 	if err := moveToTrash(p.Root); err != nil {
-		return m, fmt.Errorf("move to trash: %w", err)
+		discardBackup(env, m)
+		return nil, fmt.Errorf("move to trash: %w", err)
 	}
+	// Persist where the folder went before touching Claude's files.
 	m.TrashedRoot = p.Root
+	if err := m.Save(env.ToolDir); err != nil {
+		return m, fmt.Errorf("save manifest: %w", err)
+	}
 	return m, rm.execute(env, m, ids)
+}
+
+// recheckProcsUnder blocks when any live Claude process runs in root or below,
+// which also catches sessions started after planning.
+func recheckProcsUnder(env Env, root string) error {
+	ps, err := session.RunningProcesses(env.Cfg)
+	if err != nil {
+		return err
+	}
+	var bs []Blocker
+	for _, pr := range ps {
+		if pr.Cwd != "" && paths.IsUnder(pr.Cwd, root) {
+			bs = append(bs, Blocker{pr.SessionID, fmt.Sprintf("a Claude process is running inside the project folder (pid %d)", pr.PID)})
+		}
+	}
+	if len(bs) > 0 {
+		return blockedErr(bs)
+	}
+	return nil
 }

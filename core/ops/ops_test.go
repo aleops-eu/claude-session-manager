@@ -97,6 +97,7 @@ func TestApply_RechecksRunning(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	present(t, p.Target.File)
+	noBackups(t, env)
 }
 
 func TestDelete_RemovesTails(t *testing.T) {

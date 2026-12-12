@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/testfix"
 )
 
@@ -108,11 +109,20 @@ func TestDeleteData_TrashFails(t *testing.T) {
 	env := newEnv(t, f)
 	p, _ := PlanDeleteWithData(env, a)
 	stubTrash(t, fmt.Errorf("no trash"))
-	_, err := ApplyDeleteWithData(env, p, consentAll(p))
+	m, err := ApplyDeleteWithData(env, p, consentAll(p))
 	if err == nil || !strings.Contains(err.Error(), "no trash") {
 		t.Fatalf("err = %v", err)
 	}
 	present(t, p.Target.File)
+	if _, err := os.Stat(filepath.Join(env.ToolDir, "backups")); err == nil {
+		ents, _ := os.ReadDir(filepath.Join(env.ToolDir, "backups"))
+		if len(ents) != 0 {
+			t.Errorf("backup remains: %v", ents)
+		}
+	}
+	if m != nil {
+		t.Error("manifest must be nil")
+	}
 }
 
 func TestDeleteData_Protected(t *testing.T) {
@@ -150,6 +160,13 @@ func TestDeleteData_RootMissing(t *testing.T) {
 	if err != nil || len(p.Blockers) == 0 || !strings.Contains(p.Blockers[0].Reason, "missing") {
 		t.Fatalf("err=%v blockers=%v", err, p.Blockers)
 	}
+	calls := stubTrash(t, nil)
+	if _, err := ApplyDeleteWithData(env, p, consentAll(p)); !errors.Is(err, ErrBlocked) {
+		t.Errorf("err = %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Error("trash must not be called")
+	}
 }
 
 func TestDeleteData_NestedRunning(t *testing.T) {
@@ -183,4 +200,51 @@ func TestDeleteData_RechecksRunningAfterPlan(t *testing.T) {
 		t.Error("trash must not be called")
 	}
 	present(t, p.Target.File)
+}
+
+func noBackups(t *testing.T, env Env) {
+	t.Helper()
+	ents, _ := os.ReadDir(filepath.Join(env.ToolDir, "backups"))
+	if len(ents) != 0 {
+		t.Errorf("backup remains: %v", ents)
+	}
+}
+
+func TestDeleteData_RunningProcessInRootBlocks(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	a := f.AddSession(root, testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, _ := PlanDeleteWithData(env, a)
+	// A new session (not in the plan) starts inside the folder.
+	f.AddRunning(os.Getpid(), "99999999-0000-4000-8000-000000000000", nested(t, root, "new"))
+	calls := stubTrash(t, nil)
+	if _, err := ApplyDeleteWithData(env, p, consentAll(p)); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Error("trash must not be called")
+	}
+	present(t, p.Target.File)
+	noBackups(t, env)
+}
+
+func TestDeleteData_ManifestSavedAfterTrashEvenIfRemovalFails(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	a := f.AddSession(root, testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, _ := PlanDeleteWithData(env, a)
+	stubTrash(t, nil)
+	old := removeAll
+	removeAll = func(string) error { return fmt.Errorf("boom") }
+	t.Cleanup(func() { removeAll = old })
+	m, err := ApplyDeleteWithData(env, p, consentAll(p))
+	if err == nil || m == nil {
+		t.Fatalf("m=%v err=%v", m, err)
+	}
+	ld, lerr := backup.Load(env.ToolDir, m.ID)
+	if lerr != nil || ld.TrashedRoot != root {
+		t.Fatalf("loaded=%+v err=%v", ld, lerr)
+	}
 }

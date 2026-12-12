@@ -94,7 +94,8 @@ func ApplyDelete(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 	}
 	// Re-check right after the backup: the narrowest window before mutating.
 	if err := recheckRunning(env, ss); err != nil {
-		return m, err
+		discardBackup(env, m)
+		return nil, err
 	}
 	return m, rm.execute(env, m, ids)
 }
@@ -119,6 +120,16 @@ func checkConsent(p Plan, c Consent) ([]session.Session, map[string]bool, error)
 		return nil, nil, &ConsentMissingError{Missing: missing}
 	}
 	return ss, ids, nil
+}
+
+// removeAll is replaced in tests.
+var removeAll = os.RemoveAll
+
+// discardBackup deletes a just-created backup of an aborted operation.
+func discardBackup(env Env, m *backup.Manifest) {
+	if m != nil && m.ID != "" {
+		_ = os.RemoveAll(filepath.Join(env.ToolDir, "backups", m.ID))
+	}
 }
 
 // removal is the validated set of Claude-side paths to back up and remove.
@@ -166,7 +177,7 @@ func prepareRemoval(env Env, p Plan, c Consent, ss []session.Session, ids map[st
 // execute removes the targets and history lines and saves the manifest.
 func (rm removal) execute(env Env, m *backup.Manifest, ids map[string]bool) error {
 	for _, t := range rm.targets {
-		if err := os.RemoveAll(t); err != nil {
+		if err := removeAll(t); err != nil {
 			return fmt.Errorf("remove %s: %w", t, err)
 		}
 	}
