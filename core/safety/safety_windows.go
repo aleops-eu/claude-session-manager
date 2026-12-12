@@ -1,0 +1,50 @@
+//go:build windows
+
+package safety
+
+import (
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+)
+
+var platformTempRoots []string
+
+func systemDirs() []sysDir {
+	var d []sysDir
+	for _, e := range []string{"WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"} {
+		if v := os.Getenv(e); v != "" {
+			d = append(d, sysDir{v, false})
+		}
+	}
+	d = append(d, sysDir{`C:\Users`, true}, sysDir{`C:\`, true})
+	for c := 'A'; c <= 'Z'; c++ {
+		root := string(c) + `:\`
+		if _, err := os.Stat(root); err == nil {
+			d = append(d, sysDir{root, true})
+		}
+	}
+	return d
+}
+
+func userDirs(home string) []namedDir {
+	known := []struct {
+		name string
+		id   *windows.KNOWNFOLDERID
+	}{
+		{"Documents", windows.FOLDERID_Documents}, {"Desktop", windows.FOLDERID_Desktop},
+		{"Downloads", windows.FOLDERID_Downloads}, {"Pictures", windows.FOLDERID_Pictures},
+		{"Music", windows.FOLDERID_Music}, {"Videos", windows.FOLDERID_Videos},
+		{"Public", windows.FOLDERID_Public},
+	}
+	out := englishDirs(home)
+	for _, k := range known {
+		if p, err := windows.KnownFolderPath(k.id, 0); err == nil && p != "" {
+			out = append(out, namedDir{k.name, filepath.Clean(p)})
+		}
+	}
+	return out
+}
+
+func platformCloudRoots(home string) []string { return nil }

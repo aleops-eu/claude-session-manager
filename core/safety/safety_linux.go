@@ -1,0 +1,58 @@
+//go:build linux
+
+package safety
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var platformTempRoots = []string{"/tmp", "/var/tmp"}
+
+func systemDirs() []sysDir {
+	d := []sysDir{{"/home", true}, {"/tmp", true}, {"/var/tmp", true}, {"/root", true}}
+	for _, p := range []string{"/usr", "/etc", "/var", "/opt", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/srv", "/mnt", "/media"} {
+		d = append(d, sysDir{p, false})
+	}
+	return d
+}
+
+var xdgLine = regexp.MustCompile(`^\s*XDG_([A-Z]+)_DIR\s*=\s*(.+?)\s*$`)
+
+// userDirs returns the English defaults plus any localized folders from user-dirs.dirs.
+func userDirs(home string) []namedDir {
+	out := englishDirs(home)
+	cfgHome := os.Getenv("XDG_CONFIG_HOME")
+	if cfgHome == "" {
+		cfgHome = filepath.Join(home, ".config")
+	}
+	f, err := os.Open(filepath.Join(cfgHome, "user-dirs.dirs"))
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		m := xdgLine.FindStringSubmatch(sc.Text())
+		if m == nil {
+			continue
+		}
+		switch m[1] {
+		case "DOCUMENTS", "DESKTOP", "DOWNLOAD", "PICTURES", "MUSIC", "VIDEOS", "PUBLICSHARE":
+		default:
+			continue
+		}
+		v := trimQuotes(m[2])
+		v = strings.ReplaceAll(v, "$HOME", home)
+		if !filepath.IsAbs(v) {
+			continue
+		}
+		out = append(out, namedDir{filepath.Base(v), v})
+	}
+	return out
+}
+
+func platformCloudRoots(home string) []string { return nil }
