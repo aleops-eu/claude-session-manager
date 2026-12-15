@@ -21,7 +21,7 @@ jobs:
   release:
     needs: test
     # macOS runner: Go cross-compiles every target, and codesign/notarytool need macOS.
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     env:
       HAS_SIGNING: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' }}
     steps:
