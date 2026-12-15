@@ -577,7 +577,7 @@ func TestMove_CrossDevice(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(newRoot, "run.sh")); err != nil || !st.ModTime().Equal(mt) {
 		t.Errorf("mtime not preserved: %v %v", st, err)
 	}
-	if l, err := os.Readlink(filepath.Join(newRoot, "link")); err != nil || l != "pkg/deep/x.txt" {
+	if l, err := os.Readlink(filepath.Join(newRoot, "link")); err != nil || filepath.ToSlash(l) != "pkg/deep/x.txt" {
 		t.Errorf("symlink = %q %v", l, err)
 	}
 	if scanByID(t, f)[a].Root != newRoot {
@@ -764,7 +764,7 @@ func TestMove_PathWithSpacesAndUnicode(t *testing.T) {
 	}
 	present(t, filepath.Join(encDir(t, f, newRoot), "memory", "MEMORY.md"))
 	gone(t, encDir(t, f, root))
-	if h := mustRead(t, f.Config().HistoryFile()); !strings.Contains(h, newRoot) {
+	if h := mustRead(t, f.Config().HistoryFile()); !strings.Contains(h, jsonStr(newRoot)) {
 		t.Errorf("history = %s", h)
 	}
 }
@@ -809,7 +809,7 @@ func TestMove_RollbackKeepsConcurrentSharedWrites(t *testing.T) {
 		t.Errorf("foreign history line lost: %s", h)
 	}
 	if !strings.Contains(h, `"project":`+jsonStr(root)+`,"sessionId":"`+a) ||
-		!strings.Contains(h, `"project":`+jsonStr(sub)+`,"sessionId":"`+b) || strings.Contains(h, p.NewRoot) {
+		!strings.Contains(h, `"project":`+jsonStr(sub)+`,"sessionId":"`+b) || strings.Contains(h, jsonStr(p.NewRoot)) {
 		t.Errorf("history not back on the old path: %s", h)
 	}
 	g := mustRead(t, f.Config().GlobalJSON)

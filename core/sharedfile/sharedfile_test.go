@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -66,7 +67,7 @@ func TestGuardedRewrite_Retry(t *testing.T) {
 	if got := read(t, p); got != "A\nSIDE\ndone\n" {
 		t.Fatalf("got %q", got)
 	}
-	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(p); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", st.Mode())
 	}
 }
@@ -145,7 +146,7 @@ func TestRenameProjectKeys(t *testing.T) {
 	if got := read(t, p); got != want {
 		t.Fatalf("got %q", got)
 	}
-	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(p); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", st.Mode())
 	}
 	ok, err := VerifyProjectKeys(p, []string{"/q/acme", "/q/acme/admin"})

@@ -46,6 +46,7 @@ func newEnv(t *testing.T) *env {
 	t.Setenv("CLAUDE_CONFIG_DIR", f.Config().ConfigDir)
 	t.Setenv("HOME", e.home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(e.home, "xdg"))
+	t.Setenv("AppData", filepath.Join(e.home, "appdata")) // os.UserConfigDir on Windows
 	return e
 }
 

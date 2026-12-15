@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,8 +107,8 @@ func TestDelete_RemovesTails(t *testing.T) {
 	id := f.AddSession(root, testfix.SessionOpts{WithSubagent: true, WithFileHistory: true})
 	other := f.AddSession(root, testfix.SessionOpts{})
 	f.WriteHistory(
-		`{"display":"a","project":"`+root+`","sessionId":"`+id+`"}`,
-		`{"display":"b","project":"`+root+`","sessionId":"`+other+`"}`)
+		fmt.Sprintf(`{"display":"a","project":%s,"sessionId":%q}`, jsonStr(root), id),
+		fmt.Sprintf(`{"display":"b","project":%s,"sessionId":%q}`, jsonStr(root), other))
 	env := newEnv(t, f)
 	p, err := PlanDelete(env, []string{id})
 	if err != nil || len(p.Blockers) != 0 {

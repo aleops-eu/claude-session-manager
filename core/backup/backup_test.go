@@ -3,6 +3,7 @@ package backup
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -31,7 +32,7 @@ func TestCreateAndLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o640 || !st.ModTime().Equal(mt) {
+	if (runtime.GOOS != "windows" && st.Mode().Perm() != 0o640) || !st.ModTime().Equal(mt) {
 		t.Fatalf("mode/mtime not preserved: %v %v", st.Mode(), st.ModTime())
 	}
 	if !m.Entries[1].IsDir {
@@ -70,8 +71,8 @@ func TestCreateErrorRemovesPartial(t *testing.T) {
 	src := t.TempDir()
 	f := filepath.Join(src, "a")
 	os.WriteFile(f, []byte("x"), 0o000)
-	if os.Geteuid() == 0 {
-		t.Skip("root")
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("needs unix permissions (non-root)")
 	}
 	if _, err := Create(tool, "delete", []string{f}); err == nil {
 		t.Fatal("expected error")

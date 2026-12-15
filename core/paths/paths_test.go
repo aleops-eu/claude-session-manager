@@ -50,9 +50,10 @@ func TestIsUnder(t *testing.T) {
 }
 
 func TestDetect(t *testing.T) {
-	t.Setenv("CLAUDE_CONFIG_DIR", "/x")
+	x := filepath.Join(t.TempDir(), "x")
+	t.Setenv("CLAUDE_CONFIG_DIR", x)
 	c, err := Detect()
-	if err != nil || c.ConfigDir != "/x" || c.GlobalJSON != filepath.Join("/x", ".claude.json") {
+	if err != nil || c.ConfigDir != x || c.GlobalJSON != filepath.Join(x, ".claude.json") {
 		t.Fatalf("env: %+v %v", c, err)
 	}
 	home := t.TempDir()
