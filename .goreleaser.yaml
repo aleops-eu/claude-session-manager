@@ -1,0 +1,52 @@
+# Release build: `git tag v0.1.0 && git push origin v0.1.0` → GitHub Actions → GitHub Release.
+version: 2
+
+project_name: csm
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: csm
+    main: ./cmd/csm
+    binary: csm
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    hooks:
+      post:
+        # Signs and notarizes macOS binaries when the signing secrets are set; no-op otherwise.
+        - cmd: bash scripts/sign-macos.sh "{{ .Path }}" "{{ .Os }}"
+          output: true
+
+archives:
+  - id: csm
+    ids: [csm]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  prerelease: auto

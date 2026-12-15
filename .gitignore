@@ -2,3 +2,4 @@
 .remember/
 bin/
 /cmd/csm/csm
+/dist/
