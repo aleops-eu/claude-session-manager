@@ -1,4 +1,4 @@
-import { useT } from '../i18n';
+import { tp, useT } from '../i18n';
 import { formatSize } from './model';
 
 interface Props {
@@ -17,7 +17,7 @@ export default function Footer({ count, bytes, selected, onDelete, onDeleteData,
       <span className="bulk">
         {selected > 0 && (
           <>
-            <b>{t('footer.selected', { count: selected })}</b>
+            <b>{tp('footer.selected', selected)}</b>
             <button className="link danger" onClick={onDelete}>
               {t('bulk.delete')}
             </button>
@@ -30,7 +30,7 @@ export default function Footer({ count, bytes, selected, onDelete, onDeleteData,
           </>
         )}
       </span>
-      <span>{t('footer.totals', { count, size: formatSize(bytes) })}</span>
+      <span>{tp('footer.totals', count, { size: formatSize(bytes) })}</span>
     </div>
   );
 }

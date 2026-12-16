@@ -11,7 +11,6 @@ import {
   filterRows,
   formatDate,
   formatSize,
-  homeFromConfigDir,
   shortPath,
   sortRows,
   type Filter,
@@ -52,7 +51,7 @@ function errText(e: unknown): string {
 export default function SessionTable({ result, onRefresh, onAction, onError }: Props) {
   const t = useT();
   const platform = useMemo(detectPlatform, []);
-  const home = homeFromConfigDir(result.configDir ?? '');
+  const home = result.home ?? '';
   const rows = useMemo(() => result.rows ?? [], [result.rows]);
 
   const [query, setQuery] = useState('');
@@ -84,8 +83,9 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
   }, [rows]);
 
   const onQuery = useCallback((q: string) => setQuery(q), []);
+  // Bulk actions only touch selected rows that are visible and recognized.
+  const actionable = useMemo(() => selectable.filter((r) => selected.has(r.id)).map((r) => r.id), [selectable, selected]);
   const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
-  const ids = [...selected];
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -194,10 +194,10 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
       <Footer
         count={visible.length}
         bytes={visible.reduce((n, r) => n + r.size, 0)}
-        selected={selected.size}
-        onDelete={() => onAction({ kind: 'delete', ids })}
-        onDeleteData={() => onAction({ kind: 'deleteData', ids })}
-        onMove={() => onAction({ kind: 'move', ids })}
+        selected={actionable.length}
+        onDelete={() => onAction({ kind: 'delete', ids: actionable })}
+        onDeleteData={() => onAction({ kind: 'deleteData', ids: actionable })}
+        onMove={() => onAction({ kind: 'move', ids: actionable })}
       />
     </div>
   );

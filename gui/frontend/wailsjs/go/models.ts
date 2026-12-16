@@ -264,6 +264,7 @@ export namespace uiapi {
 	    running: number;
 	    totalSize: number;
 	    configDir: string;
+	    home: string;
 	    error: string;
 	
 	    static createFrom(source: any = {}) {
@@ -278,6 +279,7 @@ export namespace uiapi {
 	        this.running = source["running"];
 	        this.totalSize = source["totalSize"];
 	        this.configDir = source["configDir"];
+	        this.home = source["home"];
 	        this.error = source["error"];
 	    }
 	

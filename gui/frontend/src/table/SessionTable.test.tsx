@@ -20,7 +20,7 @@ const rows = [
   mk({ id: 'b2', short: 'b2', name: 'Zulu', modified: '2026-02-01T10:00:00Z', running: true }),
   mk({ id: 'c3', short: 'c3', firstPrompt: 'hello', modified: '2026-01-01T10:00:00Z', recognized: false, rootMissing: true }),
 ];
-const result = { rows, total: 3, missing: 1, running: 1, totalSize: 0, configDir: '/Users/a/.claude', error: '' } as unknown as api.uiapi.ListResult;
+const result = { rows, total: 3, missing: 1, running: 1, totalSize: 0, configDir: '/Users/a/.claude', home: '/Users/a', error: '' } as unknown as api.uiapi.ListResult;
 
 function names(): string[] {
   return screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[2].textContent ?? '');
@@ -102,11 +102,55 @@ describe('SessionTable', () => {
       fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zulu' } });
       expect(names()).toHaveLength(3);
       act(() => {
-        vi.advanceTimersByTime(150);
+        vi.advanceTimersByTime(149);
+      });
+      expect(names()).toHaveLength(3);
+      act(() => {
+        vi.advanceTimersByTime(1);
       });
       expect(names()).toEqual(['Zulu']);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shortens paths with the home directory, not the config dir', () => {
+    const r = { ...result, configDir: '/opt/proj/.claude', home: '/Users/a' } as api.uiapi.ListResult;
+    const { unmount } = render(<SessionTable result={r} onRefresh={() => {}} onAction={() => {}} onError={() => {}} />);
+    expect(screen.getAllByText('~/p').length).toBeGreaterThan(0);
+    unmount();
+    const other = { ...result, home: '/other' } as api.uiapi.ListResult;
+    render(<SessionTable result={other} onRefresh={() => {}} onAction={() => {}} onError={() => {}} />);
+    expect(screen.getAllByText('/Users/a/p').length).toBeGreaterThan(0);
+  });
+
+  it('bulk actions ignore selected rows hidden by the filter', () => {
+    const onAction = vi.fn();
+    setup(onAction);
+    fireEvent.click(screen.getByLabelText('Select Alpha'));
+    fireEvent.click(screen.getByLabelText('Select Zulu'));
+    fireEvent.click(screen.getByRole('button', { name: /^Running/ }));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete from Claude' }));
+    expect(onAction).toHaveBeenCalledWith({ kind: 'delete', ids: ['b2'] });
+  });
+
+  it('drops a selected row that becomes unrecognized after a refresh', () => {
+    const onAction = vi.fn();
+    const props = { onRefresh: () => {}, onAction, onError: () => {} };
+    const { rerender } = render(<SessionTable result={result} {...props} />);
+    fireEvent.click(screen.getByLabelText('Select Alpha'));
+    fireEvent.click(screen.getByLabelText('Select Zulu'));
+    const changed = { ...result, rows: rows.map((r) => (r.id === 'a1' ? { ...r, recognized: false } : r)) } as unknown as api.uiapi.ListResult;
+    rerender(<SessionTable result={changed} {...props} />);
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Move to folder…' }));
+    expect(onAction).toHaveBeenCalledWith({ kind: 'move', ids: ['b2'] });
+  });
+
+  it('uses the singular footer for one session', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: /^Running/ }));
+    expect(screen.getByText(/^1 session · /)).toBeInTheDocument();
   });
 });

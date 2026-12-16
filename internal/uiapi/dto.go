@@ -35,6 +35,7 @@ type ListResult struct {
 	Running   int    `json:"running"`
 	TotalSize int64  `json:"totalSize"`
 	ConfigDir string `json:"configDir"`
+	Home      string `json:"home"`
 	Error     string `json:"error"`
 }
 

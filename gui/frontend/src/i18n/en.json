@@ -1,6 +1,5 @@
 {
   "app.title": "csm — sessions for Claude Code",
-  "app.sessionCount": "{count} sessions",
   "app.loading": "Loading…",
   "app.loadError": "Could not load sessions: {message}",
   "app.retry": "Retry",
@@ -38,9 +37,13 @@
   "menu.deleteData": "Delete with data…",
   "menu.unrecognized": "Session format is not recognized",
   "menu.rootMissing": "The project folder no longer exists",
-  "footer.totals": "{count} sessions · {size}",
-  "footer.selected": "{count} selected",
   "bulk.delete": "Delete from Claude",
   "bulk.deleteData": "Delete with data…",
-  "bulk.move": "Move to folder…"
+  "bulk.move": "Move to folder…",
+  "footer.totals_one": "{count} session · {size}",
+  "footer.totals_other": "{count} sessions · {size}",
+  "footer.selected_one": "{count} selected",
+  "footer.selected_other": "{count} selected",
+  "app.sessionCount_one": "{count} session",
+  "app.sessionCount_other": "{count} sessions"
 }

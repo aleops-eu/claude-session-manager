@@ -70,6 +70,7 @@ func (s *Service) List() ListResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	res := ListResult{Rows: []Row{}, ConfigDir: s.cfg.ConfigDir}
+	res.Home, _ = os.UserHomeDir()
 	if err := s.rescan(); err != nil {
 		res.Error = err.Error()
 		return res

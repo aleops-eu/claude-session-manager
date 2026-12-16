@@ -1,6 +1,5 @@
 {
   "app.title": "csm — сессии для Claude Code",
-  "app.sessionCount": "Сессий: {count}",
   "app.loading": "Загрузка…",
   "app.loadError": "Не удалось загрузить сессии: {message}",
   "app.retry": "Повторить",
@@ -38,9 +37,19 @@
   "menu.deleteData": "Удалить с данными…",
   "menu.unrecognized": "Формат сессии не распознан",
   "menu.rootMissing": "Папка проекта больше не существует",
-  "footer.totals": "Сессий: {count} · {size}",
-  "footer.selected": "Выбрано: {count}",
   "bulk.delete": "Удалить из Claude",
   "bulk.deleteData": "Удалить с данными…",
-  "bulk.move": "Перенести в папку…"
+  "bulk.move": "Перенести в папку…",
+  "footer.totals_one": "{count} сессия · {size}",
+  "footer.totals_few": "{count} сессии · {size}",
+  "footer.totals_many": "{count} сессий · {size}",
+  "footer.totals_other": "{count} сессии · {size}",
+  "footer.selected_one": "Выбрана {count}",
+  "footer.selected_few": "Выбрано {count}",
+  "footer.selected_many": "Выбрано {count}",
+  "footer.selected_other": "Выбрано {count}",
+  "app.sessionCount_one": "{count} сессия",
+  "app.sessionCount_few": "{count} сессии",
+  "app.sessionCount_many": "Сессий: {count}",
+  "app.sessionCount_other": "{count} сессии"
 }

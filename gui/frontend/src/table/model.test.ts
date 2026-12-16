@@ -5,7 +5,6 @@ import {
   displayName,
   filterRows,
   formatSize,
-  homeFromConfigDir,
   shortPath,
   sortRows,
   type SortCol,
@@ -137,12 +136,5 @@ describe('shortPath', () => {
     expect(shortPath('/Users/ab/x', '/Users/a')).toBe('/Users/ab/x');
     expect(shortPath('/tmp/x', '/Users/a')).toBe('/tmp/x');
     expect(shortPath('/tmp/x', '')).toBe('/tmp/x');
-  });
-});
-
-describe('homeFromConfigDir', () => {
-  it('strips .claude', () => {
-    expect(homeFromConfigDir('/Users/a/.claude')).toBe('/Users/a');
-    expect(homeFromConfigDir('/custom/dir')).toBe('');
   });
 });

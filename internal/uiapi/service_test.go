@@ -72,6 +72,9 @@ func TestList_RowsAndCounts(t *testing.T) {
 	if res.ConfigDir != h.f.Config().ConfigDir {
 		t.Errorf("ConfigDir = %q", res.ConfigDir)
 	}
+	if home, _ := os.UserHomeDir(); res.Home == "" || res.Home != home {
+		t.Errorf("Home = %q, want %q", res.Home, home)
+	}
 	d, err := h.svc.Details(runID)
 	if err != nil || !d.Running || d.ProjectDir == "" || len(d.Cwds) == 0 {
 		t.Errorf("details = %+v, %v", d, err)

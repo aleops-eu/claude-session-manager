@@ -31,6 +31,14 @@ export function t(key: string, vars?: Vars): string {
   );
 }
 
+/** Picks `<key>_<category>` (one/few/many/other) for the count and substitutes {count}. */
+export function tp(key: string, count: number, vars?: Vars): string {
+  const cat = new Intl.PluralRules(current).select(count);
+  const k = `${key}_${cat}`;
+  const name = k in dictionaries[current] || k in dictionaries.en ? k : `${key}_other`;
+  return t(name, { ...vars, count });
+}
+
 function subscribe(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);

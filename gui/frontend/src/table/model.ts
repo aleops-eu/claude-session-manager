@@ -105,12 +105,6 @@ export function formatDate(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Best-effort home directory: the parent of a `.claude` config folder. */
-export function homeFromConfigDir(configDir: string): string {
-  const m = configDir.match(/^(.*)[\\/]\.claude[\\/]*$/);
-  return m ? m[1] : '';
-}
-
 export type Platform = 'mac' | 'windows' | 'other';
 
 export function detectPlatform(): Platform {
