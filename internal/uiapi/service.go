@@ -17,9 +17,8 @@ import (
 	"github.com/alexleyn/csm/core/paths"
 	"github.com/alexleyn/csm/core/session"
 	"github.com/alexleyn/csm/core/toolconfig"
+	"github.com/alexleyn/csm/core/trash"
 )
-
-const backupMaxAge = 30 * 24 * time.Hour
 
 // Service is the GUI's facade over core.
 type Service struct {
@@ -31,6 +30,8 @@ type Service struct {
 	lookPath func(string) (string, error)
 	// sizeOf measures a project folder; partial means the walk was cut short.
 	sizeOf func(root string) (size int64, partial bool)
+	// moveBackup disposes of a backup folder (the OS Trash; faked in tests).
+	moveBackup backup.Mover
 
 	toolConfigErr string // set when settings.json was unreadable at startup
 
@@ -51,10 +52,12 @@ func New(toolDir string, run func(launch.Command) error) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	_ = backup.Prune(toolDir, backupMaxAge)
+	if days := tc.EffectiveBackupDays(); days > 0 {
+		_ = backup.Prune(toolDir, time.Duration(days)*24*time.Hour)
+	}
 	svc := &Service{
 		toolDir: toolDir, cfg: cfg, tool: tc, run: run,
-		goos: runtime.GOOS, lookPath: exec.LookPath, plans: newRegistry(),
+		moveBackup: trash.MoveToTrash, goos: runtime.GOOS, lookPath: exec.LookPath, plans: newRegistry(),
 		sizeOf: func(root string) (int64, bool) { return dirSizeCapped(root, sizeMaxEntries, sizeMaxTime) },
 	}
 	if tcErr != nil {

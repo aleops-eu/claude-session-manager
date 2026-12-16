@@ -9,6 +9,8 @@ export function Backups():Promise<Array<uiapi.BackupDTO>>;
 
 export function CleanupPreview(arg1:number):Promise<uiapi.CleanupPreviewDTO>;
 
+export function DeleteBackups(arg1:Array<string>):Promise<uiapi.DeleteBackupsResult>;
+
 export function Details(arg1:string):Promise<uiapi.Details>;
 
 export function GetClaudeSettings(arg1:string,arg2:string):Promise<uiapi.ClaudeSettings>;

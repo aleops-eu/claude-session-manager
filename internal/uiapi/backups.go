@@ -20,6 +20,14 @@ type BackupDTO struct {
 	Sessions    int    `json:"sessions"`
 	Restored    bool   `json:"restored"`
 	TrashedRoot string `json:"trashedRoot"`
+	Size        int64  `json:"size"`
+}
+
+// DeleteBackupsResult reports which backups were moved to the Trash; Error is
+// set when some failed (the rest are still deleted).
+type DeleteBackupsResult struct {
+	Deleted []string `json:"deleted"`
+	Error   string   `json:"error"`
 }
 
 func sessionCount(m backup.Manifest) int {
@@ -42,16 +50,18 @@ func sessionCount(m backup.Manifest) int {
 // Backups lists backups, newest first.
 func (s *Service) Backups() ([]BackupDTO, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	ms, err := backup.List(s.toolDir)
+	toolDir := s.toolDir
+	s.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
 	out := make([]BackupDTO, 0, len(ms))
 	for _, m := range ms {
+		size, _ := backup.Size(toolDir, m.ID) // measured outside the lock; best effort
 		out = append(out, BackupDTO{
 			ID: m.ID, Op: m.Op, Created: m.Created.Format(time.RFC3339),
-			Sessions: sessionCount(m), Restored: m.RestoredAt != nil, TrashedRoot: m.TrashedRoot,
+			Sessions: sessionCount(m), Restored: m.RestoredAt != nil, TrashedRoot: m.TrashedRoot, Size: size,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Created > out[j].Created })
@@ -67,4 +77,21 @@ func (s *Service) PlanRestore(id string) (PlanDTO, error) {
 		return PlanDTO{}, err
 	}
 	return toPlanDTO(s.plans.put(p), p), nil
+}
+
+// DeleteBackups moves the given backups to the Trash. Plans are dropped
+// afterwards: a stored restore plan may point at a backup that is now gone.
+func (s *Service) DeleteBackups(ids []string) (DeleteBackupsResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deleted, err := backup.Delete(s.toolDir, ids, s.moveBackup)
+	s.plans.clear()
+	res := DeleteBackupsResult{Deleted: deleted}
+	if res.Deleted == nil {
+		res.Deleted = []string{}
+	}
+	if err != nil {
+		res.Error = err.Error()
+	}
+	return res, nil
 }

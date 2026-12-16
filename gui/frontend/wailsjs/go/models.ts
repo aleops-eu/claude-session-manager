@@ -4,6 +4,7 @@ export namespace toolconfig {
 	    claudeDir: string;
 	    language: string;
 	    terminal: string;
+	    backupDays?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -14,6 +15,7 @@ export namespace toolconfig {
 	        this.claudeDir = source["claudeDir"];
 	        this.language = source["language"];
 	        this.terminal = source["terminal"];
+	        this.backupDays = source["backupDays"];
 	    }
 	}
 
@@ -106,6 +108,7 @@ export namespace uiapi {
 	    sessions: number;
 	    restored: boolean;
 	    trashedRoot: string;
+	    size: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new BackupDTO(source);
@@ -119,6 +122,7 @@ export namespace uiapi {
 	        this.sessions = source["sessions"];
 	        this.restored = source["restored"];
 	        this.trashedRoot = source["trashedRoot"];
+	        this.size = source["size"];
 	    }
 	}
 	export class BlockerDTO {
@@ -169,6 +173,20 @@ export namespace uiapi {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.count = source["count"];
 	        this.bytes = source["bytes"];
+	    }
+	}
+	export class DeleteBackupsResult {
+	    deleted: string[];
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeleteBackupsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.deleted = source["deleted"];
+	        this.error = source["error"];
 	    }
 	}
 	export class Details {

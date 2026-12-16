@@ -14,6 +14,10 @@ export function CleanupPreview(arg1) {
   return window['go']['uiapi']['Service']['CleanupPreview'](arg1);
 }
 
+export function DeleteBackups(arg1) {
+  return window['go']['uiapi']['Service']['DeleteBackups'](arg1);
+}
+
 export function Details(arg1) {
   return window['go']['uiapi']['Service']['Details'](arg1);
 }

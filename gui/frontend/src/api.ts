@@ -6,6 +6,7 @@ export {
   Apply,
   Backups,
   CleanupPreview,
+  DeleteBackups,
   Details,
   GetClaudeSettings,
   GetToolConfig,

@@ -110,6 +110,11 @@ func (s *Service) GetToolConfig() toolconfig.Config {
 func (s *Service) SetToolConfig(c toolconfig.Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if c.BackupDays != nil {
+		if err := toolconfig.ValidateBackupDays(*c.BackupDays); err != nil {
+			return err
+		}
+	}
 	cfg, err := paths.DetectWith(c.ClaudeDir)
 	if err != nil {
 		return err
