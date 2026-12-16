@@ -12,3 +12,14 @@
 .dlg table.backups th { text-align: left; font-size: 10px; color: #777; text-transform: uppercase; padding: 3px 6px; }
 .dlg table.backups td { padding: 4px 6px; border-top: 1px solid #0001; }
 .dlg table.backups tr.restored { color: #999; }
+.dlg .bulk { margin-bottom: 6px; }
+.dlg table.backups th:first-child, .dlg table.backups td:first-child { width: 22px; }
+
+@media (prefers-color-scheme: dark) {
+  .dlg .tabs { border-color: #fff2; }
+  .dlg .field input[type='text'], .dlg .field input[type='number'], .dlg .field select { background: #1e1e20; border-color: #555; color: inherit; }
+  .dlg .err { color: #f08a7e; }
+  .dlg table.backups th { color: #aaa; }
+  .dlg table.backups td { border-color: #fff1; }
+  .dlg table.backups tr.restored { color: #777; }
+}

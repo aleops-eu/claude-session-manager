@@ -185,3 +185,119 @@ describe('Escape with nested dialogs', () => {
     expect(screen.getByRole('dialog', { name: 'Restore from backup' })).toBeTruthy();
   });
 });
+
+describe('AppTab backup retention', () => {
+  const renderApp = () => {
+    render(<SettingsDialog home="/h" onClose={() => {}} onRefresh={() => {}} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
+    return screen.findByLabelText('Keep backups, days') as Promise<HTMLInputElement>;
+  };
+
+  it('shows 30 when unset and the count and total size as a hint', async () => {
+    vi.mocked(api.Backups).mockResolvedValue([
+      { id: 'a', op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, trashedRoot: '', size: 1024 },
+      { id: 'b', op: 'delete', created: '2026-01-01T10:00:00Z', sessions: 1, restored: false, trashedRoot: '', size: 2048 },
+    ] as never);
+    expect((await renderApp()).value).toBe('30');
+    expect(await screen.findByText('2 backups, 3 KB')).toBeTruthy();
+    expect(screen.getByText(/0 — keep forever/)).toBeTruthy();
+  });
+
+  it('shows the stored value and saves a new one', async () => {
+    vi.mocked(api.GetToolConfig).mockResolvedValue({ ...cfg, backupDays: 14 } as never);
+    const input = await renderApp();
+    expect(input.value).toBe('14');
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, backupDays: 7 }));
+  });
+
+  it('shows the Go error for -1 and restores the saved value', async () => {
+    vi.mocked(api.SetToolConfig).mockRejectedValue(new Error('backupDays must not be negative'));
+    const input = await renderApp();
+    fireEvent.change(input, { target: { value: '-1' } });
+    fireEvent.blur(input);
+    expect(await screen.findByText('backupDays must not be negative')).toBeTruthy();
+    expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, backupDays: -1 });
+    expect(input.value).toBe('30');
+  });
+});
+
+describe('BackupsTab delete', () => {
+  const bk = (id: string, size: number) => ({ id, op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, trashedRoot: '', size });
+  const list = [bk('bk-1', 1024), bk('bk-2', 2048), bk('bk-3', 4096)];
+  const open = async () => {
+    vi.mocked(api.Backups).mockResolvedValue(list as never);
+    render(<SettingsDialog home="/h" onClose={() => {}} onRefresh={() => {}} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
+    await screen.findByText('bk-1');
+  };
+  const selected = () => screen.getByRole('button', { name: 'Delete selected' }) as HTMLButtonElement;
+
+  it('shows sizes; Delete selected is disabled until a row is ticked', async () => {
+    await open();
+    expect(screen.getByText('4 KB')).toBeTruthy();
+    expect(selected().disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Select bk-2'));
+    expect(selected().disabled).toBe(false);
+  });
+
+  it('confirms with count and size, deletes the ticked ids and reloads', async () => {
+    vi.mocked(api.DeleteBackups).mockResolvedValue({ deleted: ['bk-1', 'bk-2'], error: '' } as never);
+    await open();
+    fireEvent.click(screen.getByLabelText('Select bk-1'));
+    fireEvent.click(screen.getByLabelText('Select bk-2'));
+    fireEvent.click(selected());
+    expect(await screen.findByText('Move 2 backups (3 KB) to the Trash?')).toBeTruthy();
+    const loads = vi.mocked(api.Backups).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Move to Trash' }));
+    await waitFor(() => expect(api.DeleteBackups).toHaveBeenCalledWith(['bk-1', 'bk-2']));
+    await waitFor(() => expect(vi.mocked(api.Backups).mock.calls.length).toBe(loads + 1));
+    expect(await screen.findByText('2 backups moved to the Trash.')).toBeTruthy();
+    expect(screen.queryByText('Move 2 backups (3 KB) to the Trash?')).toBeNull();
+  });
+
+  it('Delete all passes every listed id', async () => {
+    vi.mocked(api.DeleteBackups).mockResolvedValue({ deleted: [], error: '' } as never);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+    expect(await screen.findByText('Move 3 backups (7 KB) to the Trash?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Move to Trash' }));
+    await waitFor(() => expect(api.DeleteBackups).toHaveBeenCalledWith(['bk-1', 'bk-2', 'bk-3']));
+  });
+
+  it('Cancel calls nothing', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(api.DeleteBackups).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Delete backups' })).toBeNull();
+  });
+
+  it('disables the buttons while deleting', async () => {
+    vi.mocked(api.DeleteBackups).mockReturnValue(new Promise(() => {}) as never);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move to Trash' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Move to Trash' }) as HTMLButtonElement).disabled).toBe(true));
+    expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Delete all' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows the error of a partial failure and reloads', async () => {
+    vi.mocked(api.DeleteBackups).mockResolvedValue({ deleted: ['bk-1'], error: 'bk-2: trash failed' } as never);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move to Trash' }));
+    expect(await screen.findByText('bk-2: trash failed')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Delete backups' })).toBeNull();
+  });
+
+  it('shows a rejected call as an error', async () => {
+    vi.mocked(api.DeleteBackups).mockRejectedValue(new Error('boom'));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move to Trash' }));
+    expect(await screen.findByText('boom')).toBeTruthy();
+  });
+});

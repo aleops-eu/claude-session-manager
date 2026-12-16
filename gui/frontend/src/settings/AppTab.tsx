@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../api';
-import { setLanguage, useT } from '../i18n';
+import { setLanguage, tp, useT } from '../i18n';
+import { formatSize } from '../table/model';
 import { errText } from '../dialogs/Dialog';
 
 interface Props {
@@ -10,12 +11,16 @@ interface Props {
 
 type Config = api.toolconfig.Config;
 
+const DEFAULT_BACKUP_DAYS = 30;
+
 export default function AppTab({ onClaudeDirChanged }: Props) {
   const t = useT();
   const [cfg, setCfg] = useState<Config | null>(null);
   const [error, setError] = useState('');
   const [terminal, setTerminal] = useState('');
   const [custom, setCustom] = useState(false);
+  const [days, setDays] = useState('30');
+  const [stats, setStats] = useState<{ count: number; size: number } | null>(null);
 
   // Saved on unmount too, so closing the dialog does not lose an edited command.
   const pending = useRef<{ cfg: Config; terminal: string } | null>(null);
@@ -36,8 +41,13 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
         setCfg(c);
         setTerminal(c.terminal);
         setCustom(c.terminal !== '');
+        setDays(String(c.backupDays ?? DEFAULT_BACKUP_DAYS));
       },
       (e) => setError(errText(e)),
+    );
+    Promise.resolve(api.Backups()).then(
+      (b) => setStats({ count: (b ?? []).length, size: (b ?? []).reduce((n, x) => n + (x.size ?? 0), 0) }),
+      () => {},
     );
   }, []);
 
@@ -53,6 +63,16 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
       setError(errText(e));
       return false;
     }
+  };
+
+  const saveDays = async () => {
+    const saved = String(cfg.backupDays ?? DEFAULT_BACKUP_DAYS);
+    if (days.trim() === '' || days === saved) {
+      setDays(saved);
+      return;
+    }
+    // Validation (negative values) is done by the backend; its message is shown.
+    if (!(await save({ ...cfg, backupDays: Number(days) } as Config))) setDays(saved);
   };
 
   const onLanguage = async (lang: string) => {
@@ -131,6 +151,25 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
           </div>
         )}
         <div className="sub">{t('settings.terminal.hint')}</div>
+      </div>
+      <div className="field">
+        <label className="lbl" htmlFor="f-backup-days">
+          {t('settings.backupDays')}
+        </label>
+        <div className="inline">
+          <input
+            id="f-backup-days"
+            type="number"
+            min={0}
+            step={1}
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+            onBlur={saveDays}
+            onKeyDown={(e) => e.key === 'Enter' && saveDays()}
+          />
+        </div>
+        <div className="sub">{t('settings.backupDays.hint')}</div>
+        {stats && <div className="sub">{tp('settings.backupDays.summary', stats.count, { size: formatSize(stats.size) })}</div>}
       </div>
       {error && <div className="err" role="alert">{error}</div>}
     </div>

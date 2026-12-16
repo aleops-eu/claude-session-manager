@@ -134,5 +134,19 @@
   "backups.op.move": "Move",
   "backups.op.rename": "Rename",
   "restore.title": "Restore from backup",
-  "restore.deleteDataWarning": "The project folder was moved to the Trash. Put it back from the Trash first; only session records are restored here."
+  "restore.deleteDataWarning": "The project folder was moved to the Trash. Put it back from the Trash first; only session records are restored here.",
+  "settings.backupDays": "Keep backups, days",
+  "settings.backupDays.hint": "0 — keep forever. Older backups are moved to the Trash automatically.",
+  "settings.backupDays.summary_one": "{count} backup, {size}",
+  "settings.backupDays.summary_other": "{count} backups, {size}",
+  "backups.size": "Size",
+  "backups.select": "Select {id}",
+  "backups.deleteSelected": "Delete selected",
+  "backups.deleteAll": "Delete all",
+  "backups.confirmTitle": "Delete backups",
+  "backups.confirm_one": "Move {count} backup ({size}) to the Trash?",
+  "backups.confirm_other": "Move {count} backups ({size}) to the Trash?",
+  "backups.moveToTrash": "Move to Trash",
+  "backups.deleted_one": "{count} backup moved to the Trash.",
+  "backups.deleted_other": "{count} backups moved to the Trash."
 }

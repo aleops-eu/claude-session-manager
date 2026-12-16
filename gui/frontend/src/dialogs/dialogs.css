@@ -22,3 +22,24 @@
 .dlg .chk-line { display: block; margin-top: 8px; }
 .dlg ul.plain { margin: 6px 0; padding-left: 18px; }
 .result-toast .toast-warn { margin-top: 4px; color: #f3d9a4; }
+
+@media (prefers-color-scheme: dark) {
+  .dlg-backdrop { background: #0008; }
+  .dlg { background: #1e1e20; color: #e8e8ea; border-color: #fff3; box-shadow: 0 8px 30px #0008; }
+  .dlg .warn { background: #4a2420; color: #f5b7ae; }
+  .dlg .info { background: #1f2b3a; color: #c5d6ea; }
+  .dlg .mono { color: #aaa; }
+  .dlg .sub { color: #aaa; }
+  .dlg .list { border-color: #fff2; }
+  .dlg .row { border-color: #fff1; }
+  .dlg .row.head { color: #aaa; background: #232326; }
+  .dlg .row.locked { color: #777; }
+  .dlg .btns { background: #28282b; border-color: #fff2; }
+  .dlg .b { background: #1e1e20; border-color: #555; color: inherit; }
+  .dlg .b:hover:not(:disabled) { background: #3a3a3e; }
+  .dlg .b.red { background: #c0392b; border-color: #c0392b; color: #fff; }
+  .dlg .b.pri { background: #d97757; border-color: #d97757; color: #fff; }
+  .dlg .b.red:hover:not(:disabled), .dlg .b.pri:hover:not(:disabled) { filter: brightness(1.1); }
+  .dlg .b.red:disabled { background: #6b3029; border-color: #6b3029; color: #ccc; }
+  .dlg input.p { background: #1e1e20; border-color: #555; color: inherit; }
+}

@@ -3,3 +3,7 @@
 .dlg dl.details dd { margin: 0; word-break: break-all; }
 .dlg dl.details dd.prompt { white-space: pre-wrap; max-height: 120px; overflow: auto; word-break: normal; }
 .dlg .b.small { padding: 1px 8px; font-size: 11px; }
+
+@media (prefers-color-scheme: dark) {
+  .dlg dl.details dt { color: #aaa; }
+}
