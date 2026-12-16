@@ -68,3 +68,6 @@ func (r *registry) take(id string) (ops.Plan, bool) {
 	}
 	return sp.plan, true
 }
+
+// clear drops every stored plan.
+func (r *registry) clear() { r.plans = map[string]storedPlan{} }

@@ -206,3 +206,42 @@ func TestBackups_RestoreMoveAndCount(t *testing.T) {
 	}
 }
 
+func TestToolConfig_ClaudeDirSwitchDropsPlans(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
+	h.svc.List()
+	p, err := h.svc.PlanDelete([]string{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f2 := testfix.New(t)
+	c := h.svc.GetToolConfig()
+	c.ClaudeDir = f2.Config().ConfigDir
+	if err := h.svc.SetToolConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	r := h.svc.Apply(ApplyRequest{PlanID: p.ID, Consented: []string{id}})
+	if !strings.Contains(r.Error, "plan expired") {
+		t.Fatalf("result = %+v", r)
+	}
+	c.ClaudeDir = h.f.Config().ConfigDir
+	if err := h.svc.SetToolConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].ID != id {
+		t.Fatalf("original session touched: %+v", rows)
+	}
+}
+
+func TestClaudeSettings_ReadsHandWrittenNumbers(t *testing.T) {
+	h := newHarness(t, nil)
+	path := filepath.Join(h.f.Config().ConfigDir, "settings.json")
+	if err := os.WriteFile(path, []byte(`{"cleanupPeriodDays": 7, "desktopSessionCleanupPeriodDays": 2.0}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := h.svc.GetClaudeSettings("user", "")
+	if err != nil || cs.CleanupPeriodDays == nil || *cs.CleanupPeriodDays != 7 ||
+		cs.DesktopSessionCleanupPeriodDays == nil || *cs.DesktopSessionCleanupPeriodDays != 2 {
+		t.Fatalf("got = %+v, %v", cs, err)
+	}
+}

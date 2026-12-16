@@ -103,21 +103,18 @@ func (s *Service) GetToolConfig() toolconfig.Config {
 func (s *Service) SetToolConfig(c toolconfig.Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cfg := s.cfg
-	changed := c.ClaudeDir != s.tool.ClaudeDir
-	if changed {
-		var err error
-		if cfg, err = paths.DetectWith(c.ClaudeDir); err != nil {
-			return err
-		}
+	cfg, err := paths.DetectWith(c.ClaudeDir)
+	if err != nil {
+		return err
 	}
 	if err := toolconfig.Save(s.toolDir, c); err != nil {
 		return err
 	}
 	s.tool = c
-	if changed {
+	if cfg.ConfigDir != s.cfg.ConfigDir {
 		s.cfg = cfg
 		s.sessions = nil
+		s.plans.clear() // plans were made against the old folder
 	}
 	return nil
 }
