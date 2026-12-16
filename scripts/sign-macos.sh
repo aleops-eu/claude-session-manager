@@ -17,7 +17,8 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-codesign --force --options runtime --timestamp -s "$MACOS_SIGN_IDENTITY" "$bin"
+codesign --force --options runtime --timestamp -s "$MACOS_SIGN_IDENTITY" \
+  ${MACOS_SIGN_KEYCHAIN:+--keychain "$MACOS_SIGN_KEYCHAIN"} "$bin"
 codesign --verify --strict --verbose=2 "$bin"
 
 # NOTARY_PROFILE is a notarytool keychain profile (in CI: made from the App Store Connect .p8 key).
