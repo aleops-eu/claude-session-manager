@@ -58,9 +58,10 @@ export default function DeleteDialog({ ids, onCancel, onDone, onRefresh }: Props
     <Dialog
       title={title}
       onCancel={onCancel}
+      busy={busy}
       buttons={
         <>
-          <button className="b" onClick={onCancel}>
+          <button className="b" onClick={onCancel} disabled={busy}>
             {t('dlg.cancel')}
           </button>
           <button className="b red" disabled={!ok || busy} onClick={confirm}>

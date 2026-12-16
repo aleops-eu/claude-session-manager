@@ -28,8 +28,11 @@ interface Props {
   home: string;
   /** Move only: the destination can be edited and picked. */
   editablePath?: boolean;
+  currentRoot?: string;
   /** Re-plans after a path change or a failed Apply (plans are single-use). */
   replan: (newRoot: string) => Promise<api.uiapi.PlanDTO>;
+  /** Move only: the session's current folder (shown as From; planning starts once the path differs). */
+  fromRoot?: string;
   /** Position in a sequence, e.g. "2/3". */
   progress?: string;
   onSkip?: () => void;
@@ -44,6 +47,8 @@ export default function AffectedDialog({
   planError: initialError = '',
   home,
   editablePath = false,
+  currentRoot = '',
+  fromRoot,
   replan,
   progress,
   onSkip,
@@ -55,47 +60,61 @@ export default function AffectedDialog({
   const [plan, setPlan] = useState(initialPlan);
   const [planError, setPlanError] = useState(initialError);
   const [path, setPath] = useState(initialPlan?.newRoot ?? '');
+  // The destination the current plan was made for; confirm needs it to match the field.
+  const [planFor, setPlanFor] = useState(initialPlan?.newRoot ?? '');
+  const [planning, setPlanning] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(() => (initialPlan ? initialChecked(initialPlan) : new Set()));
   const [memory, setMemory] = useState(false);
-  const { busy, error, run } = useApply();
-  const plannedPath = useRef(initialPlan?.newRoot ?? '');
+  const { busy, error, run, clearError } = useApply();
   const seq = useRef(0);
 
-  const adopt = (p: api.uiapi.PlanDTO) => {
-    setPlan(p);
-    setPlanError('');
-    setChecked((prev) => {
-      const next = initialChecked(p);
-      (p.affected ?? []).forEach((a) => prev.has(a.id) && next.add(a.id));
-      return next;
-    });
-  };
-  const doReplan = (newRoot: string) => {
+  const target = path.trim();
+  const plannable = !editablePath || (target !== '' && target !== currentRoot);
+
+  // Only the latest re-plan counts; acknowledgements never carry over to a new plan.
+  const doReplan = (newRoot: string, pathDriven: boolean) => {
     const n = ++seq.current;
+    setPlanning(true);
     return replan(newRoot).then(
-      (p) => n === seq.current && adopt(p),
+      (p) => {
+        if (n !== seq.current) return;
+        setPlan(p);
+        setPlanFor(newRoot);
+        setPlanError('');
+        if (pathDriven) clearError();
+        setChecked(initialChecked(p));
+        setPlanning(false);
+      },
       (e) => {
         if (n !== seq.current) return;
         setPlan(null);
+        setPlanFor(newRoot);
         setPlanError(errText(e));
+        setPlanning(false);
       },
     );
   };
 
   // Editing the destination re-plans after a pause.
   useEffect(() => {
-    if (!editablePath || path === plannedPath.current) return;
-    const h = setTimeout(() => {
-      plannedPath.current = path;
-      doReplan(path);
-    }, 300);
+    if (!editablePath) return;
+    if (!plannable) {
+      seq.current++;
+      setPlanning(false);
+      setPlan(null);
+      setPlanError('');
+      setPlanFor('');
+      return;
+    }
+    if (path === planFor) return;
+    const h = setTimeout(() => doReplan(path, true), 300);
     return () => clearTimeout(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, editablePath]);
+  }, [path, editablePath, plannable]);
 
   const affected = plan?.affected ?? [];
   const blockers = plan?.blockers ?? [];
-  const ok = plan !== null && canConfirm(plan, checked) && !(editablePath && path !== plannedPath.current);
+  const ok = plan !== null && !planning && (!editablePath || planFor === path) && canConfirm(plan, checked);
   const allChecked = affected.length > 0 && affected.every((a) => a.locked || checked.has(a.id));
   const isMove = mode === 'move';
 
@@ -119,7 +138,7 @@ export default function AffectedDialog({
     if (!plan || !ok || busy) return;
     const res = await run({
       planId: plan.id,
-      consented: affected.map((a) => a.id),
+      consented: [...checked],
       includeMemory: !isMove && memory && plan.memoryDeletable,
     });
     if (res) {
@@ -128,11 +147,10 @@ export default function AffectedDialog({
     }
     // The plan is consumed whatever the outcome: refresh the table and re-plan.
     onRefresh();
-    plannedPath.current = path;
-    doReplan(path);
+    doReplan(path, false);
   };
 
-  const rootShort = shortPath(plan?.root ?? '', home);
+  const rootShort = shortPath(fromRoot ?? plan?.root ?? '', home);
   const title = isMove ? t('move.title') : t('deleteData.title');
   const others = affected.filter((a) => !a.locked).length;
 
@@ -140,9 +158,10 @@ export default function AffectedDialog({
     <Dialog
       title={progress ? `${title} (${progress})` : title}
       onCancel={onCancel}
+      busy={busy}
       buttons={
         <>
-          <button className="b" onClick={onCancel}>
+          <button className="b" onClick={onCancel} disabled={busy}>
             {t('dlg.cancel')}
           </button>
           {onSkip && (
@@ -189,6 +208,7 @@ export default function AffectedDialog({
           {isMove ? tp('move.others', affected.length) : tp('deleteData.others', others)}
         </div>
       )}
+      {editablePath && !plannable && <div className="sub">{t('move.hint')}</div>}
       {blockers.length > 0 && (
         <div className="warn" role="alert">
           {blockers.map((b, i) => (
@@ -240,7 +260,6 @@ export default function AffectedDialog({
           <input type="checkbox" checked={memory} onChange={(e) => setMemory(e.target.checked)} /> {t('delete.memory')}
         </label>
       )}
-      {isMove && <div className="info">{t('move.rewind')}</div>}
       {(plan?.warnings ?? []).length > 0 && (
         <div className="info">
           {plan!.warnings.map((w, i) => (

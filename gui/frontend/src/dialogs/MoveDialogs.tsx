@@ -15,26 +15,24 @@ function lockedIds(p: api.uiapi.PlanDTO): string[] {
   return (p.affected ?? []).filter((a) => a.locked).map((a) => a.id);
 }
 
-/** Single-session move: plans with the current folder, then re-plans as the path changes. */
+/** Single-session move: plans only once the destination differs from the current folder. */
 export function MoveDialog({ id, currentRoot, ...c }: Common & { id: string; currentRoot: string }) {
-  const [state, setState] = useState<{ plan: api.uiapi.PlanDTO | null; error: string } | null>(null);
-  useEffect(() => {
-    api.PlanMove(id, currentRoot).then(
-      (plan) => setState({ plan, error: '' }),
-      (e) => setState({ plan: null, error: errText(e) }),
-    );
-  }, [id, currentRoot]);
-  if (!state) return null;
   return (
     <AffectedDialog
       {...c}
       mode="move"
       editablePath
-      plan={state.plan}
-      planError={state.error}
+      plan={null}
+      fromRoot={currentRoot}
+      currentRoot={currentRoot}
       replan={(root) => api.PlanMove(id, root)}
     />
   );
+}
+
+function first(r: api.uiapi.PlanDTO[]): api.uiapi.PlanDTO {
+  if (!r || r.length === 0) throw new Error('nothing to plan');
+  return r[0];
 }
 
 /** Delete with data for one or many sessions: one confirmation per project folder. */
@@ -47,7 +45,7 @@ export function DeleteDataDialog({ ids, onDone, onCancel, ...c }: Common & { ids
       setError(errText(e));
     });
   }, [ids]);
-  return <Sequence kind="deleteData" plans={plans} error={error} onDone={onDone} onCancel={onCancel} {...c} replanFor={(p) => () => api.PlanDeleteWithData(lockedIds(p)).then((r) => r[0])} />;
+  return <Sequence kind="deleteData" plans={plans} error={error} onDone={onDone} onCancel={onCancel} {...c} replanFor={(p) => () => api.PlanDeleteWithData(lockedIds(p)).then(first)} />;
 }
 
 /** Bulk move: choose a parent folder, then confirm each planned move in turn. */
@@ -113,7 +111,7 @@ export function MoveIntoDialog({ ids, onDone, onCancel, ...c }: Common & { ids: 
       onDone={onDone}
       onCancel={onCancel}
       {...c}
-      replanFor={(p) => () => api.PlanMoveInto(lockedIds(p), parent.trim()).then((r) => r[0])}
+      replanFor={(p) => () => api.PlanMoveInto(lockedIds(p), parent.trim()).then(first)}
     />
   );
 }

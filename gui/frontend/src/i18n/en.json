@@ -78,7 +78,7 @@
   "move.confirm": "Move",
   "move.others_one": "The folder moves as a whole, with its {count} session. The path is updated in Claude Code. Tick each one.",
   "move.others_other": "The folder moves as a whole, with all {count} sessions. The path is updated in Claude Code for each. Tick each one.",
-  "move.rewind": "After the move, /rewind may not restore file changes made before it.",
   "moveInto.title": "Move projects into a folder",
-  "moveInto.parent": "Parent folder"
+  "moveInto.parent": "Parent folder",
+  "move.hint": "Choose a new location."
 }
