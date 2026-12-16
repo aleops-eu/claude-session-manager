@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../api';
 import { setLanguage, useT } from '../i18n';
 import { errText } from '../dialogs/Dialog';
@@ -16,6 +16,19 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
   const [error, setError] = useState('');
   const [terminal, setTerminal] = useState('');
   const [custom, setCustom] = useState(false);
+
+  // Saved on unmount too, so closing the dialog does not lose an edited command.
+  const pending = useRef<{ cfg: Config; terminal: string } | null>(null);
+  useEffect(() => {
+    pending.current = cfg && terminal !== cfg.terminal && custom ? { cfg, terminal } : null;
+  }, [cfg, terminal, custom]);
+  useEffect(
+    () => () => {
+      const p = pending.current;
+      if (p) api.SetToolConfig({ ...p.cfg, terminal: p.terminal } as Config).catch(() => {});
+    },
+    [],
+  );
 
   useEffect(() => {
     api.GetToolConfig().then(
@@ -113,6 +126,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
               value={terminal}
               onChange={(e) => setTerminal(e.target.value)}
               onBlur={() => terminal !== cfg.terminal && save({ ...cfg, terminal } as Config)}
+              onKeyDown={(e) => e.key === 'Enter' && terminal !== cfg.terminal && save({ ...cfg, terminal } as Config)}
             />
           </div>
         )}

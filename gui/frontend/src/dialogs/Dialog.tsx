@@ -17,11 +17,24 @@ interface Props {
   className?: string;
 }
 
+// Open dialogs, oldest first: only the topmost one reacts to Escape.
+const stack: symbol[] = [];
+
 /** Modal shell: backdrop, title, body and a button bar. Escape cancels. */
 export default function Dialog({ title, children, buttons, onCancel, busy = false, className = '' }: Props) {
+  const me = useRef(Symbol('dialog'));
+  useEffect(() => {
+    const id = me.current;
+    stack.push(id);
+    return () => {
+      const i = stack.indexOf(id);
+      if (i >= 0) stack.splice(i, 1);
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onCancel();
+      if (e.key !== 'Escape' || stack[stack.length - 1] !== me.current) return;
+      if (!busy) onCancel();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

@@ -71,6 +71,8 @@ function SimpleRestore({
     }
     // The plan is single-use: refresh and plan again.
     onRefresh();
+    setPlan(null);
+    setPlanError('');
     replan().then(
       (p) => {
         setPlan(p);

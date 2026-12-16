@@ -76,7 +76,9 @@ function NumberField({ label, hint, min, current, value, onChange, onSave, child
 export default function ClaudeTab() {
   const t = useT();
   const [scope, setScope] = useState<Scope>('user');
-  const [root, setRoot] = useState('');
+  const [root, setRoot] = useState(''); // text being typed
+  const [loadedRoot, setLoadedRoot] = useState(''); // folder the settings are loaded for
+  const loadSeq = useRef(0);
   const [s, setS] = useState<api.uiapi.ClaudeSettings | null>(null);
   const [loadError, setLoadError] = useState('');
   const [cleanup, setCleanup] = useState('');
@@ -86,18 +88,21 @@ export default function ClaudeTab() {
   const seq = useRef(0);
 
   const reload = () => {
-    if (scope === 'project' && root.trim() === '') {
+    const n = ++loadSeq.current;
+    if (scope === 'project' && loadedRoot === '') {
       setS(null);
       return Promise.resolve();
     }
-    return api.GetClaudeSettings(scope, root.trim()).then(
+    return api.GetClaudeSettings(scope, scope === 'project' ? loadedRoot : '').then(
       (r) => {
+        if (n !== loadSeq.current) return;
         setS(r);
         setLoadError('');
         setCleanup(String(r.cleanupPeriodDays ?? DEFAULT_CLEANUP));
         setDesktop(String(r.desktopSessionCleanupPeriodDays ?? DEFAULT_DESKTOP));
       },
       (e) => {
+        if (n !== loadSeq.current) return;
         setS(null);
         setLoadError(errText(e));
       },
@@ -106,7 +111,7 @@ export default function ClaudeTab() {
   useEffect(() => {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, root]);
+  }, [scope, loadedRoot]);
 
   const currentCleanup = s?.cleanupPeriodDays ?? DEFAULT_CLEANUP;
   const typed = parseInt0(cleanup, 1);
@@ -129,10 +134,11 @@ export default function ClaudeTab() {
 
   const set = async (key: string, value: string): Promise<string> => {
     try {
-      await api.SetClaudeSetting(scope, root.trim(), key, value);
+      await api.SetClaudeSetting(scope, scope === 'project' ? loadedRoot : '', key, value);
       await reload();
       return '';
     } catch (e) {
+      await reload(); // drop the rejected value from the field
       return errText(e);
     }
   };
@@ -140,7 +146,10 @@ export default function ClaudeTab() {
   const pick = async () => {
     try {
       const dir = await api.chooseDirectory(t('settings.projectFolder'));
-      if (dir) setRoot(dir);
+      if (dir) {
+        setRoot(dir);
+        setLoadedRoot(dir);
+      }
     } catch (e) {
       setLoadError(errText(e));
     }
@@ -161,12 +170,15 @@ export default function ClaudeTab() {
             {t('settings.projectFolder')}
           </label>
           <div className="inline">
-            <input id="f-root" type="text" className="wide" value={root} onChange={(e) => setRoot(e.target.value)} />
+            <input id="f-root" type="text" className="wide" value={root} onChange={(e) => setRoot(e.target.value)}
+              onBlur={() => setLoadedRoot(root.trim())}
+              onKeyDown={(e) => e.key === 'Enter' && setLoadedRoot(root.trim())}
+            />
             <button className="b" onClick={pick}>
               {t('move.choose')}
             </button>
           </div>
-          {root.trim() === '' && <div className="sub">{t('settings.projectHint')}</div>}
+          {loadedRoot === '' && <div className="sub">{t('settings.projectHint')}</div>}
         </div>
       )}
       {loadError && <div className="err" role="alert">{loadError}</div>}

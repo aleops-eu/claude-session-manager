@@ -32,6 +32,8 @@ export default function BackupsTab({ home, onRefresh, onDone }: Props) {
     load();
   }, [load]);
 
+  const opLabel = (op: string) => (['delete', 'delete-data', 'move', 'rename'].includes(op) ? t(`backups.op.${op}`) : op);
+
   const restore = (id: string) =>
     api.PlanRestore(id).then(
       (p) => setPlan({ id, plan: p, error: '' }),
@@ -58,7 +60,7 @@ export default function BackupsTab({ home, onRefresh, onDone }: Props) {
             {list.map((b) => (
               <tr key={b.id} className={b.restored ? 'restored' : undefined}>
                 <td className="mono">{b.id}</td>
-                <td>{t(`backups.op.${b.op}`)}</td>
+                <td>{opLabel(b.op)}</td>
                 <td>{formatDate(b.created)}</td>
                 <td>{b.sessions}</td>
                 <td>{b.restored ? t('backups.restored') : t('backups.available')}</td>
