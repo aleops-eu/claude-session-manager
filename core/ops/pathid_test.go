@@ -143,6 +143,9 @@ func TestMove_BlocksSymlinkVariantNested(t *testing.T) {
 }
 
 func TestMove_BlocksCaseVariantNested(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("on Windows the lexical IsUnder folds case, so case variants are rewritten, not blocked")
+	}
 	f := testfix.New(t)
 	root := f.ProjectRoot("acme")
 	nested(t, root, "admin")
