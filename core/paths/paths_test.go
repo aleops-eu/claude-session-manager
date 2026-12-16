@@ -93,3 +93,17 @@ func TestIsUnderPure(t *testing.T) {
 		}
 	}
 }
+
+func TestDetectWith_OverrideWins(t *testing.T) {
+	env := t.TempDir()
+	over := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", env)
+	c, err := DetectWith(over)
+	if err != nil || c.ConfigDir != over || c.GlobalJSON != filepath.Join(over, ".claude.json") {
+		t.Fatalf("got %+v, %v", c, err)
+	}
+	c, err = DetectWith("")
+	if err != nil || c.ConfigDir != env {
+		t.Fatalf("empty override: %+v, %v", c, err)
+	}
+}

@@ -416,7 +416,7 @@ func TestPlanWithData_SymlinkedNestedCollapsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans, err := planWithData(ops.Env{Cfg: f.Config(), ToolDir: t.TempDir(), Sessions: ss}, []string{b, a})
+	plans, err := ops.PlanDeleteWithDataMany(ops.Env{Cfg: f.Config(), ToolDir: t.TempDir(), Sessions: ss}, []string{b, a})
 	if err != nil || len(plans) != 1 || plans[0].Target.ID != a {
 		t.Fatalf("err=%v plans=%d", err, len(plans))
 	}

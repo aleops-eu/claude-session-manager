@@ -1,0 +1,61 @@
+// Package toolconfig stores the tool's own settings (not Claude's).
+package toolconfig
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+const fileName = "settings.json"
+
+// Config is the tool's user settings. Language is "", "en" or "ru". Terminal
+// is empty for the OS default, else a command template with {dir} and {cmd}.
+type Config struct {
+	ClaudeDir string `json:"claudeDir"`
+	Language  string `json:"language"`
+	Terminal  string `json:"terminal"`
+}
+
+// Load reads toolDir/settings.json; a missing file gives the zero Config.
+func Load(toolDir string) (Config, error) {
+	var c Config
+	b, err := os.ReadFile(filepath.Join(toolDir, fileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	err = json.Unmarshal(b, &c)
+	return c, err
+}
+
+// Save writes toolDir/settings.json atomically with mode 0600.
+func Save(toolDir string, c Config) error {
+	if err := os.MkdirAll(toolDir, 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(toolDir, fileName+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(toolDir, fileName))
+}

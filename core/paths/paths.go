@@ -23,8 +23,16 @@ type Config struct {
 // Detect resolves CONFIG_DIR: $CLAUDE_CONFIG_DIR, else ~/.claude. The global
 // file is $CLAUDE_CONFIG_DIR/.claude.json, else ~/.claude.json. A relative
 // $CLAUDE_CONFIG_DIR is made absolute against the working directory.
-func Detect() (Config, error) {
-	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+func Detect() (Config, error) { return DetectWith("") }
+
+// DetectWith is Detect with a non-empty override taking precedence over
+// $CLAUDE_CONFIG_DIR.
+func DetectWith(override string) (Config, error) {
+	d := override
+	if d == "" {
+		d = os.Getenv("CLAUDE_CONFIG_DIR")
+	}
+	if d != "" {
 		if abs, err := filepath.Abs(d); err == nil {
 			d = abs
 		}

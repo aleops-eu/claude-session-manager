@@ -5,7 +5,6 @@ import (
 
 	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/ops"
-	"github.com/alexleyn/csm/core/paths"
 )
 
 func (a *app) rmCmd() *cobra.Command {
@@ -27,7 +26,7 @@ func (a *app) rmCmd() *cobra.Command {
 			var plans []ops.Plan
 			apply := func(p ops.Plan, c ops.Consent) (*backup.Manifest, error) { return ops.ApplyDelete(env, p, c) }
 			if withData {
-				plans, err = planWithData(env, ids)
+				plans, err = ops.PlanDeleteWithDataMany(env, ids)
 				apply = func(p ops.Plan, c ops.Consent) (*backup.Manifest, error) { return ops.ApplyDeleteWithData(env, p, c) }
 			} else {
 				var p ops.Plan
@@ -46,35 +45,4 @@ func (a *app) rmCmd() *cobra.Command {
 	f.BoolVar(&o.yesAll, "yes-all-sessions", false, "also affect sessions that were not selected")
 	f.BoolVar(&o.dryRun, "dry-run", false, "print the plan and exit")
 	return cmd
-}
-
-// planWithData plans each selected session, keeping only the top-most roots.
-func planWithData(env ops.Env, ids []string) ([]ops.Plan, error) {
-	var all []ops.Plan
-	for _, id := range ids {
-		p, err := ops.PlanDeleteWithData(env, id)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, p)
-	}
-	var out []ops.Plan
-	for i, p := range all {
-		dup := false
-		for j, q := range all {
-			if i == j || p.Root == "" || q.Root == "" {
-				continue
-			}
-			same := paths.SamePathKey(p.Root) == paths.SamePathKey(q.Root)
-			if same && j < i {
-				dup = true
-			} else if !same && paths.IsUnderFS(p.Root, q.Root) {
-				dup = true
-			}
-		}
-		if !dup {
-			out = append(out, p)
-		}
-	}
-	return out, nil
 }
