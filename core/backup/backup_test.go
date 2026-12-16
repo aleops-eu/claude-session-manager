@@ -243,3 +243,23 @@ func TestDelete_ContinuesAfterMoverError(t *testing.T) {
 		t.Fatalf("deleted %v", done)
 	}
 }
+
+func TestDelete_RejectsUnsafeIDs(t *testing.T) {
+	tool := t.TempDir()
+	called := false
+	_, err := Delete(tool, []string{`a\b`, "C:x", ".", ".."}, func(string) error { called = true; return nil })
+	if err == nil || called {
+		t.Fatalf("err %v called %v", err, called)
+	}
+}
+
+func TestList_SkipsIDMismatch(t *testing.T) {
+	tool := t.TempDir()
+	mkBackup(t, tool, "good")
+	os.MkdirAll(filepath.Join(tool, "backups", "liar"), 0o755)
+	os.WriteFile(filepath.Join(tool, "backups", "liar", "manifest.json"), []byte(`{"id":"other"}`), 0o644)
+	l, _ := List(tool)
+	if len(l) != 1 || l[0].ID != "good" {
+		t.Fatalf("%v", l)
+	}
+}

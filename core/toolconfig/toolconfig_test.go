@@ -73,3 +73,10 @@ func TestValidateBackupDays(t *testing.T) {
 		t.Error("0 and 30 are valid")
 	}
 }
+
+func TestEffectiveBackupDays_NegativeClamped(t *testing.T) {
+	n := -5
+	if got := (Config{BackupDays: &n}).EffectiveBackupDays(); got != 30 {
+		t.Fatalf("got %d", got)
+	}
+}

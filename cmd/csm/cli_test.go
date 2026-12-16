@@ -556,9 +556,19 @@ func TestBackupsRm_AllYes(t *testing.T) {
 	e.mkBackup(t, "b1", time.Hour)
 	e.mkBackup(t, "b2", 2*time.Hour)
 	var moved []string
-	_, errb, code := e.runTrash(&moved, "backups", "rm", "--all", "-y")
+	bd := filepath.Join(e.toolDir(t), "backups")
+	os.MkdirAll(filepath.Join(bd, "corrupt"), 0o755)
+	os.WriteFile(filepath.Join(bd, "corrupt", "manifest.json"), []byte("{"), 0o644)
+	os.WriteFile(filepath.Join(bd, "stray.txt"), []byte("x"), 0o644)
+	out, errb, code := e.runTrash(&moved, "backups", "rm", "--all", "-y")
 	if code != 0 || len(moved) != 2 {
 		t.Fatalf("code %d moved %v err %s", code, moved, errb)
+	}
+	if moved[0] != filepath.Join(bd, "b1") || moved[1] != filepath.Join(bd, "b2") {
+		t.Fatalf("moved %v", moved)
+	}
+	if !strings.Contains(out, "Skipped 1 invalid") {
+		t.Fatalf("out %q", out)
 	}
 }
 
@@ -592,5 +602,24 @@ func TestBackupsRm_IdsAndErrors(t *testing.T) {
 	}
 	if _, _, code := e.runTrash(&moved, "backups", "rm", "--all", "b2", "-y"); code != exitError {
 		t.Fatalf("all+id code %d", code)
+	}
+}
+
+func TestBackupsRm_PartialFailureExitsNonZero(t *testing.T) {
+	e := newEnv(t)
+	e.mkBackup(t, "b1", time.Hour)
+	e.mkBackup(t, "b2", time.Hour)
+	var moved []string
+	var out, errb bytes.Buffer
+	a := &app{in: strings.NewReader(""), out: &out, err: &errb, isTTY: func() bool { return false },
+		trash: func(p string) error {
+			if filepath.Base(p) == "b1" {
+				return errors.New("boom")
+			}
+			moved = append(moved, p)
+			return nil
+		}}
+	if code := a.execute([]string{"backups", "rm", "b1", "b2", "-y"}); code == 0 || len(moved) != 1 || !strings.Contains(errb.String(), "b1") {
+		t.Fatalf("code %d moved %v err %s", code, moved, errb.String())
 	}
 }

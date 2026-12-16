@@ -26,7 +26,7 @@ const defaultBackupDays = 30
 
 // EffectiveBackupDays returns the retention in days (0 = keep forever).
 func (c Config) EffectiveBackupDays() int {
-	if c.BackupDays == nil {
+	if c.BackupDays == nil || *c.BackupDays < 0 {
 		return defaultBackupDays
 	}
 	return *c.BackupDays

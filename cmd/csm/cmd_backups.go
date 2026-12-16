@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -34,6 +37,17 @@ func (a *app) backupsRmCmd() *cobra.Command {
 				ids = ids[:0:0]
 				for _, m := range ms {
 					ids = append(ids, m.ID)
+				}
+				if ents, err := os.ReadDir(filepath.Join(a.toolDir, "backups")); err == nil {
+					skipped := 0
+					for _, e := range ents {
+						if e.IsDir() && !slices.Contains(ids, e.Name()) {
+							skipped++
+						}
+					}
+					if skipped > 0 {
+						a.printf("Skipped %d invalid backup folder(s).\n", skipped)
+					}
 				}
 				if len(ids) == 0 {
 					a.printf("No backups.\n")

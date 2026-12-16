@@ -223,7 +223,7 @@ func List(toolDir string) ([]Manifest, error) {
 			continue
 		}
 		m, err := Load(toolDir, e.Name())
-		if err != nil {
+		if err != nil || m.ID != e.Name() {
 			continue
 		}
 		out = append(out, *m)
@@ -282,7 +282,7 @@ func Size(toolDir, id string) (int64, error) {
 }
 
 func checkID(id string) error {
-	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) || strings.Contains(id, "..") {
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\:`) || strings.Contains(id, "..") {
 		return fmt.Errorf("invalid backup id")
 	}
 	return nil
