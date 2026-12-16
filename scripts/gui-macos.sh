@@ -14,9 +14,26 @@ dmg="$outdir/csm-gui_${version}_macos_universal.dmg"
 keychain_args=()
 [ -z "${MACOS_SIGN_KEYCHAIN:-}" ] || keychain_args=(--keychain "$MACOS_SIGN_KEYCHAIN")
 
-notarize() { # notarize <file>: submit and wait
-  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --timeout 30m
+notarize() { # notarize <file>: submit, wait, and print the Apple log when it is not accepted
+  local out id status
+  out="$(xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --timeout 30m \
+    --output-format json)" || true
+  echo "$out"
+  id="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
+  status="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
+  if [ "$status" != "Accepted" ]; then
+    echo "::error::notarization of $1 finished with status '${status:-unknown}'"
+    [ -z "$id" ] || xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" || true
+    exit 1
+  fi
 }
+
+# Stamp the release version into wails.json for the build, then put the file back.
+wails_json="$root/gui/wails.json"
+wails_json_backup="$(mktemp)"
+cp "$wails_json" "$wails_json_backup"
+trap 'cp "$wails_json_backup" "$wails_json"; rm -f "$wails_json_backup"' EXIT
+bash "$root/scripts/gui-set-version.sh" "$version"
 
 cd "$root/gui"
 "$wails" build -clean -platform darwin/universal

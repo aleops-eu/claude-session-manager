@@ -8,7 +8,7 @@ WAILS_VERSION=v2.13.0
 TOOLS_VERSION=v0.52.0
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-out="$root/bin/wails"
+out="$root/bin/wails$(go env GOEXE)"
 stamp="$out.version"
 want="wails $WAILS_VERSION tools $TOOLS_VERSION"
 
@@ -20,8 +20,11 @@ fi
 tmp="$(mktemp -d)"
 trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
 
-src="$(cd "$tmp" && GOFLAGS=-mod=mod go mod download -json "github.com/wailsapp/wails/v2@$WAILS_VERSION" 2>/dev/null | sed -n 's/.*"Dir": *"\(.*\)",*/\1/p')"
-[ -n "$src" ] || { echo "cannot download wails $WAILS_VERSION" >&2; exit 1; }
+(cd "$tmp" && GOFLAGS=-mod=mod go mod download "github.com/wailsapp/wails/v2@$WAILS_VERSION" >/dev/null)
+src="$(go env GOMODCACHE)/github.com/wailsapp/wails/v2@$WAILS_VERSION"
+# On Windows (git-bash) go prints a C:\ path; convert it for the shell tools.
+if command -v cygpath >/dev/null 2>&1; then src="$(cygpath -u "$src")"; fi
+[ -d "$src" ] || { echo "cannot download wails $WAILS_VERSION" >&2; exit 1; }
 
 cp -R "$src" "$tmp/wails"
 chmod -R u+w "$tmp/wails"

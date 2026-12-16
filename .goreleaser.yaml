@@ -49,4 +49,6 @@ changelog:
       - "^chore:"
 
 release:
+  # The GUI jobs attach their assets to the draft; the publish job in release.yml releases it.
+  draft: true
   prerelease: auto

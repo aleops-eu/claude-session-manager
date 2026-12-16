@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -28,6 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -58,6 +61,8 @@ jobs:
       HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -84,7 +89,9 @@ jobs:
 
   gui-windows:
     needs: release
-    # arm64 is cross-compiled on the amd64 runner; the artifacts are unsigned.
+    # arm64 is cross-compiled here (pure Go, no cgo) instead of on windows-11-arm: the
+    # amd64 runner is plentiful and already has NSIS, which supports arm64 installers.
+    # The artifacts are unsigned.
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -95,6 +102,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -113,11 +122,15 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          command -v makensis >/dev/null || { echo "::error::makensis not found, NSIS install failed"; exit 1; }
+          bash scripts/gui-set-version.sh "$version"
           wails="$(bash scripts/install-wails.sh | tail -n1)"
           (cd gui && "$wails" build -clean -platform "windows/$ARCH" -nsis)
+          installer="gui/build/bin/csm-$ARCH-installer.exe"
+          [ -f "$installer" ] || { echo "::error::$installer was not produced"; exit 1; }
           out="${RUNNER_TEMP//\\//}/out"
           mkdir -p "$out"
-          cp "gui/build/bin/csm-$ARCH-installer.exe" "$out/csm-gui_${version}_windows_${ARCH}_setup.exe"
+          cp "$installer" "$out/csm-gui_${version}_windows_${ARCH}_setup.exe"
           (cd gui/build/bin && 7z a -tzip "$out/csm-gui_${version}_windows_${ARCH}.zip" csm.exe)
       - name: Upload to the release
         env:
@@ -137,6 +150,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -152,3 +167,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/* --clobber
+
+  # GoReleaser creates the release as a draft; publish it once every asset is attached.
+  publish:
+    needs: [release, gui-macos, gui-windows, gui-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
