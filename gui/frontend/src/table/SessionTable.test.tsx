@@ -145,7 +145,7 @@ describe('SessionTable', () => {
     rerender(<SessionTable result={changed} {...props} />);
     expect(screen.getByText('1 selected')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Move to folder…' }));
-    expect(onAction).toHaveBeenCalledWith({ kind: 'move', ids: ['b2'] });
+    expect(onAction).toHaveBeenCalledWith({ kind: 'move', ids: ['b2'], bulk: true });
   });
 
   it('uses the singular footer for one session', () => {

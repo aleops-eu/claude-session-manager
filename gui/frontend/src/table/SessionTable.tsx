@@ -21,7 +21,7 @@ import './table.css';
 
 /** Actions the table asks the app to carry out (dialogs live in the app). */
 export type TableAction =
-  | { kind: 'rename' | 'move' | 'delete' | 'deleteData'; ids: string[] }
+  | { kind: 'rename' | 'move' | 'delete' | 'deleteData'; ids: string[]; bulk?: boolean }
   | { kind: 'details'; id: string }
   | { kind: 'settings' };
 
@@ -197,7 +197,7 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
         selected={actionable.length}
         onDelete={() => onAction({ kind: 'delete', ids: actionable })}
         onDeleteData={() => onAction({ kind: 'deleteData', ids: actionable })}
-        onMove={() => onAction({ kind: 'move', ids: actionable })}
+        onMove={() => onAction({ kind: 'move', ids: actionable, bulk: true })}
       />
     </div>
   );

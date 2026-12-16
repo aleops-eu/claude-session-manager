@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { GetToolConfig, List, uiapi } from './api';
 import { setLanguage, useT } from './i18n';
 import SessionTable, { type TableAction } from './table/SessionTable';
+import DeleteDialog from './dialogs/DeleteDialog';
+import type { Applied } from './dialogs/Dialog';
+import { DeleteDataDialog, MoveDialog, MoveIntoDialog } from './dialogs/MoveDialogs';
+import RenameDialog from './dialogs/RenameDialog';
+import ResultToast from './dialogs/ResultToast';
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -12,7 +17,8 @@ export default function App() {
   const [result, setResult] = useState<uiapi.ListResult | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
-  // Dialogs (Task 8) and details/settings (Task 9) plug in here.
+  const [done, setDone] = useState<Applied | null>(null);
+  // Details and settings (Task 9) plug in here.
   const [openDialog, setOpenDialog] = useState<TableAction | null>(null);
 
   const load = useCallback(() => {
@@ -59,14 +65,40 @@ export default function App() {
       ) : (
         !error && <p style={{ padding: 16 }}>{t('app.loading')}</p>
       )}
-      {openDialog && (
-        <div className="toast" role="dialog">
-          <span>{t('app.dialogPlaceholder')}</span>
-          <button className="link" onClick={() => setOpenDialog(null)}>
-            {t('app.dismiss')}
-          </button>
-        </div>
-      )}
+      {done && <ResultToast result={done} onDismiss={() => setDone(null)} />}
+      {openDialog && result && renderDialog(openDialog)}
     </>
   );
+
+  function renderDialog(a: TableAction) {
+    const close = () => setOpenDialog(null);
+    const common = {
+      home: result?.home ?? '',
+      onCancel: close,
+      onRefresh: load,
+      onDone: (r: Applied) => {
+        close();
+        setDone(r);
+        load();
+      },
+    };
+    const row = (id: string) => result?.rows?.find((r) => r.id === id);
+    switch (a.kind) {
+      case 'rename': {
+        const r = row(a.ids[0]);
+        return (
+          <RenameDialog id={a.ids[0]} currentName={r ? r.name || r.firstPrompt : ''} onCancel={close} onRefresh={load} onDone={common.onDone} />
+        );
+      }
+      case 'delete':
+        return <DeleteDialog ids={a.ids} onCancel={close} onRefresh={load} onDone={common.onDone} />;
+      case 'deleteData':
+        return <DeleteDataDialog ids={a.ids} {...common} />;
+      case 'move':
+        if (a.bulk) return <MoveIntoDialog ids={a.ids} {...common} />;
+        return <MoveDialog id={a.ids[0]} currentRoot={row(a.ids[0])?.root ?? ''} {...common} />;
+      default:
+        return null;
+    }
+  }
 }

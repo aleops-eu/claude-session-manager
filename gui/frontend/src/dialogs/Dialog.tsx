@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import * as api from '../api';
+import { useT } from '../i18n';
+import './dialogs.css';
+
+export function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+interface Props {
+  title: string;
+  children: ReactNode;
+  buttons: ReactNode;
+  onCancel: () => void;
+}
+
+/** Modal shell: backdrop, title, body and a button bar. Escape cancels. */
+export default function Dialog({ title, children, buttons, onCancel }: Props) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+  return (
+    <div className="dlg-backdrop">
+      <div className="dlg" role="dialog" aria-modal="true" aria-label={title}>
+        <h4>{title}</h4>
+        <div className="body">{children}</div>
+        <div className="btns">{buttons}</div>
+      </div>
+    </div>
+  );
+}
+
+export interface Applied {
+  backupId: string;
+  warnings: string[];
+}
+
+/**
+ * Runs Apply with a re-entrancy guard. Resolves to the result on success and
+ * to null when Apply failed or was blocked (the message is in `error`). The
+ * plan is single-use on the Go side, so the caller must re-plan after a null.
+ */
+export function useApply() {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const running = useRef(false);
+
+  const run = useCallback(
+    async (req: Partial<api.uiapi.ApplyRequest> & { planId: string }): Promise<Applied | null> => {
+      if (running.current) return null;
+      running.current = true;
+      setBusy(true);
+      setError('');
+      try {
+        const res = await api.Apply({ includeMemory: false, name: '', consented: [], ...req } as api.uiapi.ApplyRequest);
+        if (res.error || res.blocked) {
+          setError(res.error || t('dlg.blocked'));
+          return null;
+        }
+        return { backupId: res.backupId ?? '', warnings: res.warnings ?? [] };
+      } catch (e) {
+        setError(errText(e));
+        return null;
+      } finally {
+        running.current = false;
+        setBusy(false);
+      }
+    },
+    [t],
+  );
+  return { busy, error, run, clearError: () => setError('') };
+}
