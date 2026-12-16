@@ -34,39 +34,13 @@ jobs:
 
       - name: Import Developer ID certificate and notary key
         if: env.HAS_SIGNING == 'true'
-        env:
-          P12_BASE64: ${{ secrets.MACOS_CERT_P12 }}
-          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-        run: |
-          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64; do
-            [ -n "${!v}" ] || { echo "::error::secret for $v is missing"; exit 1; }
-          done
-          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
-          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          # The .p12 may have been exported without a password (GitHub secrets can't be empty).
-          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign ||
-            security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          rm -f "$RUNNER_TEMP/cert.p12"
-          # Intermediate CA, so codesign can build the chain on any runner image.
-          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
-          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" || true
-          security find-identity -v -p codesigning "$KEYCHAIN"
-          echo "MACOS_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
-          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/asc.p8"
-          xcrun notarytool store-credentials csm-notary --key "$RUNNER_TEMP/asc.p8" \
-            --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
-          rm -f "$RUNNER_TEMP/asc.p8"
-          echo "MACOS_SIGN_IDENTITY=Developer ID Application: ALeOps (J33Z27T8GK)" >> "$GITHUB_ENV"
-          echo "NOTARY_PROFILE=csm-notary" >> "$GITHUB_ENV"
+        uses: ./.github/actions/macos-signing
+        with:
+          cert-p12: ${{ secrets.MACOS_CERT_P12 }}
+          cert-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-key-p8-base64: ${{ secrets.ASC_KEY_P8_BASE64 }}
 
       - uses: goreleaser/goreleaser-action@v6
         with:
@@ -75,3 +49,106 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # GUI assets are uploaded to the release GoReleaser created, hence needs: release.
+  gui-macos:
+    needs: release
+    runs-on: macos-15-intel
+    env:
+      HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+      - name: Import Developer ID certificate and notary key
+        if: env.HAS_SIGNING == 'true'
+        uses: ./.github/actions/macos-signing
+        with:
+          cert-p12: ${{ secrets.MACOS_CERT_P12 }}
+          cert-password: ${{ secrets.MACOS_CERT_PASSWORD }}
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-key-p8-base64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+      - name: Build, sign and notarize the DMG
+        run: bash scripts/gui-macos.sh "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/out"
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/*.dmg --clobber
+
+  gui-windows:
+    needs: release
+    # arm64 is cross-compiled on the amd64 runner; the artifacts are unsigned.
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build the installer and the zip
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          wails="$(bash scripts/install-wails.sh | tail -n1)"
+          (cd gui && "$wails" build -clean -platform "windows/$ARCH" -nsis)
+          out="${RUNNER_TEMP//\\//}/out"
+          mkdir -p "$out"
+          cp "gui/build/bin/csm-$ARCH-installer.exe" "$out/csm-gui_${version}_windows_${ARCH}_setup.exe"
+          (cd gui/build/bin && 7z a -tzip "$out/csm-gui_${version}_windows_${ARCH}.zip" csm.exe)
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "${RUNNER_TEMP//\\//}"/out/* --clobber
+
+  gui-linux:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/frontend/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Build the AppImage and the .deb
+        run: bash scripts/gui-linux-package.sh "${GITHUB_REF_NAME#v}" "${{ matrix.arch }}" "$RUNNER_TEMP/out"
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/* --clobber

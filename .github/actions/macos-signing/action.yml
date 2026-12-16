@@ -1,0 +1,60 @@
+name: macOS signing
+description: >
+  Imports the Developer ID certificate into a temporary keychain and stores notarytool
+  credentials, then exports MACOS_SIGN_KEYCHAIN, MACOS_SIGN_IDENTITY and NOTARY_PROFILE
+  to the job environment. Run it only when the signing secrets are available.
+inputs:
+  cert-p12:
+    description: Base64-encoded Developer ID Application certificate (.p12)
+    required: true
+  cert-password:
+    description: Password of the .p12 (may be empty)
+    required: false
+    default: ""
+  asc-key-id:
+    description: App Store Connect API key ID
+    required: true
+  asc-issuer-id:
+    description: App Store Connect issuer ID
+    required: true
+  asc-key-p8-base64:
+    description: Base64-encoded App Store Connect API key (.p8)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Import Developer ID certificate and notary key
+      shell: bash
+      env:
+        P12_BASE64: ${{ inputs.cert-p12 }}
+        P12_PASSWORD: ${{ inputs.cert-password }}
+        ASC_KEY_ID: ${{ inputs.asc-key-id }}
+        ASC_ISSUER_ID: ${{ inputs.asc-issuer-id }}
+        ASC_KEY_P8_BASE64: ${{ inputs.asc-key-p8-base64 }}
+      run: |
+        for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64; do
+          [ -n "${!v}" ] || { echo "::error::secret for $v is missing"; exit 1; }
+        done
+        KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+        KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+        echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security set-keychain-settings -lut 21600 "$KEYCHAIN"
+        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        # The .p12 may have been exported without a password (GitHub secrets can't be empty).
+        security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign ||
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "" -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+        rm -f "$RUNNER_TEMP/cert.p12"
+        # Intermediate CA, so codesign can build the chain on any runner image.
+        curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+        security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" || true
+        security find-identity -v -p codesigning "$KEYCHAIN"
+        echo "MACOS_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+        echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/asc.p8"
+        xcrun notarytool store-credentials csm-notary --key "$RUNNER_TEMP/asc.p8" \
+          --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+        rm -f "$RUNNER_TEMP/asc.p8"
+        echo "MACOS_SIGN_IDENTITY=Developer ID Application: ALeOps (J33Z27T8GK)" >> "$GITHUB_ENV"
+        echo "NOTARY_PROFILE=csm-notary" >> "$GITHUB_ENV"

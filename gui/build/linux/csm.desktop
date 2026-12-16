@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=csm
+GenericName=Session manager for Claude Code
+Comment=Browse, rename, move and delete Claude Code sessions
+Exec=csm
+Icon=csm
+Terminal=false
+Categories=Utility;Development;
