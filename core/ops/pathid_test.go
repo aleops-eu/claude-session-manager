@@ -97,6 +97,9 @@ func TestMoveInto_SymlinkedNestedCollapsed(t *testing.T) {
 }
 
 func TestMoveInto_CaseVariantSameRootCollapsed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows folds case lexically, so a case variant is the same root and moves with it")
+	}
 	f := testfix.New(t)
 	root := f.ProjectRoot("acme")
 	a := f.AddSession(root, testfix.SessionOpts{})

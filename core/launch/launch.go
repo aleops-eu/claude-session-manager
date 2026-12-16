@@ -5,6 +5,7 @@ package launch
 import (
 	"errors"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -102,7 +103,7 @@ func RevealCommand(goos, path string) Command {
 	case "windows":
 		return Command{Name: "explorer.exe", Args: []string{"/select," + path}}
 	default:
-		return Command{Name: "xdg-open", Args: []string{filepath.Dir(path)}}
+		return Command{Name: "xdg-open", Args: []string{slashDir(path)}}
 	}
 }
 
@@ -173,3 +174,7 @@ func splitArgs(s string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// slashDir returns the parent of a slash-separated (non-Windows) path,
+// independent of the host OS the code runs on.
+func slashDir(p string) string { return path.Dir(p) }

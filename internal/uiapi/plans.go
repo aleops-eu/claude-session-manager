@@ -17,6 +17,7 @@ const (
 type storedPlan struct {
 	plan    ops.Plan
 	created time.Time
+	seq     uint64 // insertion order: clocks can tie (coarse on Windows)
 }
 
 // registry keeps plans on the Go side; the frontend only ever sees plan IDs.
@@ -24,6 +25,7 @@ type storedPlan struct {
 type registry struct {
 	now   func() time.Time
 	plans map[string]storedPlan
+	seq   uint64
 }
 
 func newRegistry() *registry {
@@ -39,20 +41,21 @@ func (r *registry) put(p ops.Plan) string {
 	}
 	for len(r.plans) >= maxPlans {
 		type kv struct {
-			id string
-			t  time.Time
+			id  string
+			seq uint64
 		}
 		var all []kv
 		for id, sp := range r.plans {
-			all = append(all, kv{id, sp.created})
+			all = append(all, kv{id, sp.seq})
 		}
-		sort.Slice(all, func(i, j int) bool { return all[i].t.Before(all[j].t) })
+		sort.Slice(all, func(i, j int) bool { return all[i].seq < all[j].seq })
 		delete(r.plans, all[0].id)
 	}
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	id := hex.EncodeToString(b[:])
-	r.plans[id] = storedPlan{plan: p, created: now}
+	r.seq++
+	r.plans[id] = storedPlan{plan: p, created: now, seq: r.seq}
 	return id
 }
 
