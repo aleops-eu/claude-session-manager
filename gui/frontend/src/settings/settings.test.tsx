@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api');
@@ -299,5 +300,63 @@ describe('BackupsTab delete', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete all' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Move to Trash' }));
     expect(await screen.findByText('boom')).toBeTruthy();
+  });
+});
+
+describe('AppTab backup days edge cases', () => {
+  const renderApp = () => {
+    const r = render(<SettingsDialog home="/h" onClose={() => {}} onRefresh={() => {}} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
+    return screen.findByLabelText('Keep backups, days').then((i) => ({ input: i as HTMLInputElement, ...r }));
+  };
+
+  it.each(['', 'abc', '1.5'])('%j is reverted without calling SetToolConfig', async (v) => {
+    const { input } = await renderApp();
+    fireEvent.change(input, { target: { value: v } });
+    fireEvent.blur(input);
+    expect(api.SetToolConfig).not.toHaveBeenCalled();
+    expect(input.value).toBe('30');
+  });
+
+  it('Escape saves an unsaved days edit once', async () => {
+    const Host = () => {
+      const [open, setOpen] = useState(true);
+      return open ? <SettingsDialog home="/h" onClose={() => setOpen(false)} onRefresh={() => {}} onDone={() => {}} /> : null;
+    };
+    render(<Host />);
+    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
+    fireEvent.change(await screen.findByLabelText('Keep backups, days'), { target: { value: '9' } });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.SetToolConfig).toHaveBeenCalledTimes(1);
+    expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, backupDays: 9 });
+  });
+
+  it('unmounting with an edited value saves it once', async () => {
+    const { input, unmount } = await renderApp();
+    fireEvent.change(input, { target: { value: '9' } });
+    unmount();
+    expect(api.SetToolConfig).toHaveBeenCalledTimes(1);
+    expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, backupDays: 9 });
+  });
+
+  it('Enter then blur saves once', async () => {
+    const { input } = await renderApp();
+    fireEvent.change(input, { target: { value: '9' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input);
+    await waitFor(() => expect(api.SetToolConfig).toHaveBeenCalled());
+    expect(api.SetToolConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('the summary is reloaded when the App tab is shown again', async () => {
+    const one = { id: 'a', op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, trashedRoot: '', size: 1024 };
+    vi.mocked(api.Backups).mockResolvedValue([one] as never);
+    await renderApp();
+    expect(await screen.findByText('1 backup, 1 KB')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
+    vi.mocked(api.Backups).mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
+    expect(await screen.findByText('0 backups, 0 B')).toBeTruthy();
   });
 });

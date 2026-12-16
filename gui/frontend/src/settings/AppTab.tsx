@@ -12,6 +12,8 @@ interface Props {
 type Config = api.toolconfig.Config;
 
 const DEFAULT_BACKUP_DAYS = 30;
+// Whole numbers only; negatives still go to the backend, which reports the error.
+const VALID_DAYS = /^-?\d+$/;
 
 export default function AppTab({ onClaudeDirChanged }: Props) {
   const t = useT();
@@ -22,15 +24,30 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
   const [days, setDays] = useState('30');
   const [stats, setStats] = useState<{ count: number; size: number } | null>(null);
 
-  // Saved on unmount too, so closing the dialog does not lose an edited command.
-  const pending = useRef<{ cfg: Config; terminal: string } | null>(null);
+  // The days value last sent (or saved), so Enter followed by blur saves once.
+  const sentDays = useRef<string | null>(null);
+
+  // Saved on unmount too, so closing the dialog does not lose an edited command or day count.
+  const pending = useRef<{ cfg: Config; terminal: string; custom: boolean; days: string } | null>(null);
   useEffect(() => {
-    pending.current = cfg && terminal !== cfg.terminal && custom ? { cfg, terminal } : null;
-  }, [cfg, terminal, custom]);
+    pending.current = cfg ? { cfg, terminal, custom, days } : null;
+  }, [cfg, terminal, custom, days]);
   useEffect(
     () => () => {
       const p = pending.current;
-      if (p) api.SetToolConfig({ ...p.cfg, terminal: p.terminal } as Config).catch(() => {});
+      if (!p) return;
+      const next = { ...p.cfg } as Config;
+      let changed = false;
+      if (p.custom && p.terminal !== p.cfg.terminal) {
+        next.terminal = p.terminal;
+        changed = true;
+      }
+      const d = p.days.trim();
+      if (VALID_DAYS.test(d) && d !== sentDays.current && d !== String(p.cfg.backupDays ?? DEFAULT_BACKUP_DAYS)) {
+        next.backupDays = Number(d);
+        changed = true;
+      }
+      if (changed) api.SetToolConfig(next).catch(() => {});
     },
     [],
   );
@@ -42,6 +59,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
         setTerminal(c.terminal);
         setCustom(c.terminal !== '');
         setDays(String(c.backupDays ?? DEFAULT_BACKUP_DAYS));
+        sentDays.current = null;
       },
       (e) => setError(errText(e)),
     );
@@ -67,12 +85,18 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
 
   const saveDays = async () => {
     const saved = String(cfg.backupDays ?? DEFAULT_BACKUP_DAYS);
-    if (days.trim() === '' || days === saved) {
+    const d = days.trim();
+    if (!VALID_DAYS.test(d) || d === saved) {
       setDays(saved);
       return;
     }
-    // Validation (negative values) is done by the backend; its message is shown.
-    if (!(await save({ ...cfg, backupDays: Number(days) } as Config))) setDays(saved);
+    if (d === sentDays.current) return;
+    sentDays.current = d;
+    // Range validation (negative values) is done by the backend; its message is shown.
+    if (!(await save({ ...cfg, backupDays: Number(d) } as Config))) {
+      sentDays.current = null;
+      setDays(saved);
+    }
   };
 
   const onLanguage = async (lang: string) => {

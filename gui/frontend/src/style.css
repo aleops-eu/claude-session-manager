@@ -9,3 +9,7 @@ body {
 .banner { background: #fdecea; color: #a93226; border-bottom: 1px solid #e3b0a9; }
 .toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 20; background: #333; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px #0004; }
 .toast .link { color: #fff; border: 0; background: transparent; text-decoration: underline; cursor: pointer; }
+
+@media (prefers-color-scheme: dark) {
+  .banner { background: #4a2420; color: #f5b7ae; border-bottom-color: #7a3a33; }
+}
