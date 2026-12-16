@@ -131,7 +131,10 @@ jobs:
           out="${RUNNER_TEMP//\\//}/out"
           mkdir -p "$out"
           cp "$installer" "$out/csm-gui_${version}_windows_${ARCH}_setup.exe"
-          (cd gui/build/bin && 7z a -tzip "$out/csm-gui_${version}_windows_${ARCH}.zip" csm.exe)
+          # the CLI is also csm.exe: name the GUI binary csm-gui.exe inside the zip
+          zipdir="$(mktemp -d)"
+          cp gui/build/bin/csm.exe "$zipdir/csm-gui.exe"
+          (cd "$zipdir" && 7z a -tzip "$out/csm-gui_${version}_windows_${ARCH}.zip" csm-gui.exe)
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -173,6 +176,16 @@ jobs:
     needs: [release, gui-macos, gui-windows, gui-linux]
     runs-on: ubuntu-latest
     steps:
+      - name: Checksum the GUI assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir gui-assets
+          gh release download "$GITHUB_REF_NAME" --dir gui-assets --pattern 'csm-gui_*'
+          (cd gui-assets && sha256sum csm-gui_* > ../checksums-gui.txt)
+          cat checksums-gui.txt
+          gh release upload "$GITHUB_REF_NAME" checksums-gui.txt --clobber
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

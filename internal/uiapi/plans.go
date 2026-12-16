@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	maxPlans = 64
+	maxPlans = 256
 	planTTL  = 30 * time.Minute
 )
 

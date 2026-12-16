@@ -156,6 +156,9 @@ export default function AffectedDialog({
   };
 
   const rootShort = shortPath(fromRoot ?? plan?.root ?? '', home);
+  const folderSizeText = plan?.folderSizePartial
+    ? t('size.atLeast', { size: formatSize(plan.folderSize) })
+    : formatSize(plan?.folderSize ?? 0);
   const title = titleOverride ?? (isMove ? t('move.title') : t('deleteData.title'));
   const others = affected.filter((a) => !a.locked).length;
 
@@ -204,7 +207,7 @@ export default function AffectedDialog({
       ) : (
         <>
           <div className="mono">{rootShort}</div>
-          <div className="sub">{t('deleteData.note', { size: formatSize(plan?.folderSize ?? 0) })}</div>
+          <div className="sub">{t('deleteData.note', { size: folderSizeText })}</div>
         </>
       )}
 

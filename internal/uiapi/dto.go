@@ -37,6 +37,8 @@ type ListResult struct {
 	ConfigDir string `json:"configDir"`
 	Home      string `json:"home"`
 	Error     string `json:"error"`
+	// ToolConfigError is set when the tool's own settings.json could not be read.
+	ToolConfigError string `json:"toolConfigError"`
 }
 
 // Details is a Row plus the long-form metadata.
@@ -73,6 +75,8 @@ type PlanDTO struct {
 	Warnings        []string      `json:"warnings"`
 	MemoryDeletable bool          `json:"memoryDeletable"`
 	FolderSize      int64         `json:"folderSize"`
+	// FolderSizePartial means FolderSize is a lower bound (the walk was capped).
+	FolderSizePartial bool `json:"folderSizePartial"`
 }
 
 // ApplyRequest asks to run a stored plan.

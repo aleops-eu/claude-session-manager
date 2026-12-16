@@ -1,0 +1,37 @@
+import { act, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./api');
+import * as api from './api';
+import App from './App';
+import { setLanguage } from './i18n';
+
+function list(over: Record<string, unknown> = {}) {
+  return { rows: [], total: 0, missing: 0, running: 0, totalSize: 0, configDir: '/c', home: '/h', error: '', toolConfigError: '', ...over } as unknown as api.uiapi.ListResult;
+}
+
+beforeEach(() => {
+  setLanguage('en');
+  vi.mocked(api.GetToolConfig).mockReset().mockResolvedValue({ claudeDir: '', language: 'en', terminal: '' } as never);
+  vi.mocked(api.List).mockReset();
+});
+
+describe('App', () => {
+  it('shows a banner when the tool settings file is unreadable', async () => {
+    vi.mocked(api.List).mockResolvedValue(list({ toolConfigError: 'invalid character' }));
+    await act(async () => {
+      render(<App />);
+    });
+    expect(await screen.findByText(/could not be read and defaults are used: invalid character/)).toBeInTheDocument();
+  });
+
+  it('shows no banner for a healthy settings file', async () => {
+    vi.mocked(api.List).mockResolvedValue(list());
+    await act(async () => {
+      render(<App />);
+    });
+    await vi.waitFor(() => expect(api.List).toHaveBeenCalled());
+    await screen.findByRole('table');
+    expect(screen.queryByText(/defaults are used/)).toBeNull();
+  });
+});

@@ -266,6 +266,7 @@ export namespace uiapi {
 	    configDir: string;
 	    home: string;
 	    error: string;
+	    toolConfigError: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ListResult(source);
@@ -281,6 +282,7 @@ export namespace uiapi {
 	        this.configDir = source["configDir"];
 	        this.home = source["home"];
 	        this.error = source["error"];
+	        this.toolConfigError = source["toolConfigError"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -311,6 +313,7 @@ export namespace uiapi {
 	    warnings: string[];
 	    memoryDeletable: boolean;
 	    folderSize: number;
+	    folderSizePartial: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new PlanDTO(source);
@@ -327,6 +330,7 @@ export namespace uiapi {
 	        this.warnings = source["warnings"];
 	        this.memoryDeletable = source["memoryDeletable"];
 	        this.folderSize = source["folderSize"];
+	        this.folderSizePartial = source["folderSizePartial"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

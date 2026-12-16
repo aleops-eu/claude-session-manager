@@ -27,21 +27,21 @@ describe('i18n', () => {
 
   it('substitutes variables', () => {
     setLanguage('en');
-    expect(t('app.sessionCount_other', { count: 3 })).toBe('3 sessions');
+    expect(t('footer.totals_other', { count: 3, size: 'x' })).toBe('3 sessions · x');
   });
 
   it('switches language', () => {
     setLanguage('ru');
-    expect(tp('app.sessionCount', 3)).toBe('3 сессии');
+    expect(tp('footer.totals', 3, { size: 'x' })).toBe('3 сессии · x');
   });
 
   it('falls back to the system language when empty', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('ru-RU');
     setLanguage('');
-    expect(tp('app.sessionCount', 1)).toBe('1 сессия');
+    expect(tp('footer.totals', 1, { size: 'x' })).toBe('1 сессия · x');
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
     setLanguage('');
-    expect(tp('app.sessionCount', 1)).toBe('1 session');
+    expect(tp('footer.totals', 1, { size: 'x' })).toBe('1 session · x');
   });
 
   it('picks plural forms', () => {

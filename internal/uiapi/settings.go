@@ -118,6 +118,7 @@ func (s *Service) SetToolConfig(c toolconfig.Config) error {
 		return err
 	}
 	s.tool = c
+	s.toolConfigErr = "" // saving overwrote any unreadable file
 	if cfg.ConfigDir != s.cfg.ConfigDir {
 		s.cfg = cfg
 		s.sessions = nil

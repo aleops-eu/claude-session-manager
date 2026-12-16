@@ -78,6 +78,23 @@ describe('SessionTable', () => {
     expect(onAction).toHaveBeenCalledWith({ kind: 'rename', ids: ['a1'] });
   });
 
+  it('disables Open and Reveal when the folder is missing', () => {
+    setup();
+    fireEvent.click(within(screen.getAllByRole('row')[3]).getByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Open in Claude' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: /^(Reveal in Finder|Show in Explorer|Show folder)$/ })).toBeDisabled();
+  });
+
+  it('disables Open and Reveal when the folder is unknown', () => {
+    const unknown = { ...result, rows: [mk({ id: 'u1', short: 'u1', name: 'Nowhere', root: '' })] } as unknown as api.uiapi.ListResult;
+    render(<SessionTable result={unknown} onRefresh={() => {}} onAction={() => {}} onError={() => {}} />);
+    fireEvent.click(within(screen.getAllByRole('row')[1]).getByRole('button', { name: 'Actions' }));
+    const open = screen.getByRole('menuitem', { name: 'Open in Claude' });
+    expect(open).toBeDisabled();
+    expect(open).toHaveAttribute('title', 'Project folder is unknown');
+    expect(screen.getByRole('menuitem', { name: /^(Reveal in Finder|Show in Explorer|Show folder)$/ })).toBeDisabled();
+  });
+
   it('Open calls the API and reports a rejection', async () => {
     const onError = vi.fn();
     vi.mocked(api.Open).mockRejectedValue(new Error('boom'));

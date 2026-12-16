@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -57,8 +57,21 @@ jobs:
           cache-dependency-path: gui/frontend/package-lock.json
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Vet the GUI module
+        run: |
+          mkdir -p gui/frontend/dist && touch gui/frontend/dist/.gitkeep
+          cd gui
+          if [ "$RUNNER_OS" = Linux ]; then go vet -tags webkit2_41 ./...; else go vet ./...; fi
       - name: Build the GUI
         run: |
           wails="$(bash scripts/install-wails.sh | tail -n1)"
           cd gui
           if [ "$RUNNER_OS" = Linux ]; then "$wails" build -tags webkit2_41; else "$wails" build; fi
+      - name: Check the Wails bindings are up to date
+        if: runner.os == 'Linux'
+        run: |
+          wails="$(bash scripts/install-wails.sh | tail -n1)"
+          (cd gui && "$wails" generate module -tags webkit2_41)
+          # generate module rewrites the runtime helpers; only the Go bindings matter here
+          git checkout -- gui/frontend/wailsjs/runtime
+          git diff --exit-code -- gui/frontend/wailsjs

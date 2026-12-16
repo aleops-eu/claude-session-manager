@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexleyn/csm/core/launch"
 	"github.com/alexleyn/csm/core/testfix"
 	"github.com/alexleyn/csm/core/toolconfig"
 )
@@ -243,5 +244,88 @@ func TestClaudeSettings_ReadsHandWrittenNumbers(t *testing.T) {
 	if err != nil || cs.CleanupPeriodDays == nil || *cs.CleanupPeriodDays != 7 ||
 		cs.DesktopSessionCleanupPeriodDays == nil || *cs.DesktopSessionCleanupPeriodDays != 2 {
 		t.Fatalf("got = %+v, %v", cs, err)
+	}
+}
+
+func TestPlanDeleteWithData_BlockedPlanSkipsFolderWalk(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) {
+		root := f.ProjectRoot("busy")
+		id = f.AddSession(root, testfix.SessionOpts{})
+		f.AddRunning(os.Getpid(), id, root)
+	})
+	var walked []string
+	h.svc.sizeOf = func(root string) (int64, bool) { walked = append(walked, root); return 99, false }
+	h.svc.List()
+	plans, err := h.svc.PlanDeleteWithData([]string{id})
+	if err != nil || len(plans) != 1 {
+		t.Fatal(plans, err)
+	}
+	if len(plans[0].Blockers) == 0 {
+		t.Fatal("expected a blocker")
+	}
+	if len(walked) != 0 || plans[0].FolderSize != 0 {
+		t.Errorf("blocked plan walked %v, size %d", walked, plans[0].FolderSize)
+	}
+}
+
+func TestPlanDeleteWithData_SizeIsComputedOutsideLock(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("p"), testfix.SessionOpts{}) })
+	h.svc.sizeOf = func(string) (int64, bool) {
+		if !h.svc.mu.TryLock() {
+			t.Error("size walk ran while s.mu was held")
+			return 0, false
+		}
+		h.svc.mu.Unlock()
+		return 7, true
+	}
+	h.svc.List()
+	plans, err := h.svc.PlanDeleteWithData([]string{id})
+	if err != nil || plans[0].FolderSize != 7 || !plans[0].FolderSizePartial {
+		t.Fatalf("plans = %+v, %v", plans, err)
+	}
+}
+
+func TestDirSizeCapped_ReportsLowerBound(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 20; i++ {
+		if err := os.WriteFile(filepath.Join(dir, string(rune('a'+i))), []byte("xx"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, partial := dirSizeCapped(dir, 1000, time.Minute); n != 40 || partial {
+		t.Errorf("full walk = %d, %v", n, partial)
+	}
+	if n, partial := dirSizeCapped(dir, 5, time.Minute); !partial || n >= 40 {
+		t.Errorf("capped walk = %d, %v", n, partial)
+	}
+	if _, partial := dirSizeCapped(dir, 1000, -time.Second); !partial {
+		t.Error("expired deadline should be partial")
+	}
+}
+
+func TestNew_CorruptToolConfigFallsBackAndSettingsRepairs(t *testing.T) {
+	h := newHarness(t, nil)
+	toolDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(toolDir, "settings.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := New(toolDir, func(launch.Command) error { return nil })
+	if err != nil {
+		t.Fatalf("New must not fail on a corrupt settings file: %v", err)
+	}
+	_ = h
+	if res := svc.List(); res.ToolConfigError == "" {
+		t.Error("List should report the tool config error")
+	}
+	if err := svc.SetToolConfig(toolconfig.Config{Language: "ru"}); err != nil {
+		t.Fatal(err)
+	}
+	if res := svc.List(); res.ToolConfigError != "" {
+		t.Errorf("error should clear after saving, got %q", res.ToolConfigError)
+	}
+	if c, err := toolconfig.Load(toolDir); err != nil || c.Language != "ru" {
+		t.Errorf("file not repaired: %+v, %v", c, err)
 	}
 }

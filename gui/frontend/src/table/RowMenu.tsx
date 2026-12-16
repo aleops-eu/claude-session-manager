@@ -14,7 +14,7 @@ interface Item {
 
 export function menuItems(row: Row, platform: Platform, t: ReturnType<typeof useT>): Item[] {
   const unrec = row.recognized ? undefined : t('menu.unrecognized');
-  const noRoot = row.rootMissing ? t('menu.rootMissing') : undefined;
+  const noRoot = row.rootMissing ? t('menu.rootMissing') : !row.root ? t('menu.rootUnknown') : undefined;
   const reveal =
     platform === 'mac' ? t('menu.revealMac') : platform === 'windows' ? t('menu.revealWin') : t('menu.revealOther');
   return [

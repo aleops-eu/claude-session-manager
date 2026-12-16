@@ -53,6 +53,11 @@ export default function App() {
           </button>
         </div>
       )}
+      {result?.toolConfigError && (
+        <div className="banner" role="alert">
+          <span>{t('app.toolConfigError', { message: result.toolConfigError })}</span>
+        </div>
+      )}
       {toast && (
         <div className="toast" role="alert">
           <span>{toast}</span>

@@ -56,6 +56,20 @@ beforeEach(() => {
 });
 
 describe('AffectedDialog', () => {
+  it('shows a lower bound when the folder size walk was capped', () => {
+    renderAffected({ plan: mkPlan({ folderSizePartial: true }) });
+    expect(screen.getByText(/≥ 4(\.0)? KB/)).toBeInTheDocument();
+  });
+
+  it('shows a localized message when the plan expired', async () => {
+    vi.mocked(api.Apply).mockResolvedValue({ backupId: '', warnings: [], error: 'plan expired, please retry', blocked: false } as never);
+    const p = renderAffected();
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    fireEvent.click(confirmBtn());
+    expect(await screen.findByText('This confirmation expired. Please review and try again.')).toBeInTheDocument();
+    await waitFor(() => expect(p.replan).toHaveBeenCalled());
+  });
+
   it('keeps confirm disabled until everything is checked, then applies with every id', async () => {
     vi.mocked(api.Apply).mockResolvedValue({ backupId: 'bk1', warnings: [], error: '', blocked: false } as never);
     const p = renderAffected();

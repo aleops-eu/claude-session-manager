@@ -50,6 +50,9 @@ export default function Dialog({ title, children, buttons, onCancel, busy = fals
   );
 }
 
+/** The Go-side message for a plan that is gone (used once or timed out). */
+const PLAN_EXPIRED = 'plan expired, please retry';
+
 export interface Applied {
   backupId: string;
   warnings: string[];
@@ -75,7 +78,7 @@ export function useApply() {
       try {
         const res = await api.Apply({ includeMemory: false, name: '', consented: [], ...req } as api.uiapi.ApplyRequest);
         if (res.error || res.blocked) {
-          setError(res.error || t('dlg.blocked'));
+          setError(res.error === PLAN_EXPIRED ? t('dlg.planExpired') : res.error || t('dlg.blocked'));
           return null;
         }
         return { backupId: res.backupId ?? '', warnings: res.warnings ?? [] };

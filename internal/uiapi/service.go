@@ -29,6 +29,10 @@ type Service struct {
 	run      func(launch.Command) error
 	goos     string
 	lookPath func(string) (string, error)
+	// sizeOf measures a project folder; partial means the walk was cut short.
+	sizeOf func(root string) (size int64, partial bool)
+
+	toolConfigErr string // set when settings.json was unreadable at startup
 
 	mu       sync.Mutex
 	sessions []session.Session
@@ -37,19 +41,26 @@ type Service struct {
 
 // New reads the tool settings, detects Claude's directory and prunes old backups.
 func New(toolDir string, run func(launch.Command) error) (*Service, error) {
-	tc, err := toolconfig.Load(toolDir)
-	if err != nil {
-		return nil, err
+	// A corrupt settings.json must not stop the app from starting: fall back
+	// to defaults, report the problem, and let saving Settings overwrite it.
+	tc, tcErr := toolconfig.Load(toolDir)
+	if tcErr != nil {
+		tc = toolconfig.Config{}
 	}
 	cfg, err := paths.DetectWith(tc.ClaudeDir)
 	if err != nil {
 		return nil, err
 	}
 	_ = backup.Prune(toolDir, backupMaxAge)
-	return &Service{
+	svc := &Service{
 		toolDir: toolDir, cfg: cfg, tool: tc, run: run,
 		goos: runtime.GOOS, lookPath: exec.LookPath, plans: newRegistry(),
-	}, nil
+		sizeOf: func(root string) (int64, bool) { return dirSizeCapped(root, sizeMaxEntries, sizeMaxTime) },
+	}
+	if tcErr != nil {
+		svc.toolConfigErr = tcErr.Error()
+	}
+	return svc, nil
 }
 
 func (s *Service) env() ops.Env {
@@ -71,6 +82,7 @@ func (s *Service) List() ListResult {
 	defer s.mu.Unlock()
 	res := ListResult{Rows: []Row{}, ConfigDir: s.cfg.ConfigDir}
 	res.Home, _ = os.UserHomeDir()
+	res.ToolConfigError = s.toolConfigErr
 	if err := s.rescan(); err != nil {
 		res.Error = err.Error()
 		return res
@@ -142,31 +154,52 @@ func (s *Service) PlanDelete(ids []string) (PlanDTO, error) {
 }
 
 // PlanDeleteWithData plans trashing project folders and deleting their sessions.
+// Folder sizes are measured after the lock is released and the walk is capped,
+// so a huge or blocked folder (for example a home directory) cannot freeze the app.
 func (s *Service) PlanDeleteWithData(ids []string) ([]PlanDTO, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	ps, err := ops.PlanDeleteWithDataMany(s.env(), ids)
 	if err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
 	out := make([]PlanDTO, 0, len(ps))
 	for _, p := range ps {
-		d := toPlanDTO(s.plans.put(p), p)
-		d.FolderSize = dirSize(p.Root)
-		out = append(out, d)
+		out = append(out, toPlanDTO(s.plans.put(p), p))
+	}
+	sizeOf := s.sizeOf
+	s.mu.Unlock()
+	for i, p := range ps {
+		if len(p.Blockers) > 0 {
+			continue
+		}
+		out[i].FolderSize, out[i].FolderSizePartial = sizeOf(p.Root)
 	}
 	return out, nil
 }
 
-// dirSize sums file sizes under root, ignoring errors.
-func dirSize(root string) int64 {
+const (
+	sizeMaxEntries = 200_000
+	sizeMaxTime    = 2 * time.Second
+)
+
+// dirSizeCapped sums file sizes under root, ignoring errors. It stops after
+// maxEntries entries or when timeout elapses and then reports partial=true,
+// meaning the size is a lower bound.
+func dirSizeCapped(root string, maxEntries int, timeout time.Duration) (n int64, partial bool) {
 	if root == "" {
-		return 0
+		return 0, false
 	}
-	var n int64
+	deadline := time.Now().Add(timeout)
+	seen := 0
 	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
+		}
+		seen++
+		if seen > maxEntries || !time.Now().Before(deadline) {
+			partial = true
+			return fs.SkipAll
 		}
 		if !d.IsDir() {
 			if info, err := d.Info(); err == nil {
@@ -175,7 +208,7 @@ func dirSize(root string) int64 {
 		}
 		return nil
 	})
-	return n
+	return n, partial
 }
 
 // PlanMove plans moving a session's project folder to newRoot.

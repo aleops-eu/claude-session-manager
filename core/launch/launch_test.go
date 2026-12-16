@@ -82,7 +82,7 @@ func TestTerminalCommand_WindowsPrefersWT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-d", `C:\a b`, "claude", "--resume", sid}
+	want := []string{"-d", `C:\a b`, "cmd.exe", "/k", "claude", "--resume", sid}
 	if c.Name != "wt.exe" || !reflect.DeepEqual(c.Args, want) || c.Dir != `C:\a b` {
 		t.Fatalf("got %+v", c)
 	}
@@ -226,5 +226,28 @@ func TestRun(t *testing.T) {
 	}
 	if err := Run(Command{Name: "/nonexistent/prog"}); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestTerminalCommand_WindowsTerminalEscapesSemicolon(t *testing.T) {
+	c, err := TerminalCommand("windows", `C:\a;b`, sid, "", found("wt.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Args[1] != `C:\a\;b` {
+		t.Fatalf("dir arg = %q", c.Args[1])
+	}
+	if c.Dir != `C:\a;b` {
+		t.Fatalf("Dir must stay unescaped, got %q", c.Dir)
+	}
+}
+
+func TestTerminalCommand_RejectsNonUUIDSessionID(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		for _, bad := range []string{"", "abc", "x; rm -rf /", sid + "&calc"} {
+			if _, err := TerminalCommand(goos, "/p", bad, "", found("wt.exe", "xterm")); err == nil {
+				t.Errorf("%s accepted session id %q", goos, bad)
+			}
+		}
 	}
 }

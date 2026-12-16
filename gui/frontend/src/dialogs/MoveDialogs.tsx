@@ -30,13 +30,14 @@ export function MoveDialog({ id, currentRoot, ...c }: Common & { id: string; cur
   );
 }
 
-function first(r: api.uiapi.PlanDTO[]): api.uiapi.PlanDTO {
-  if (!r || r.length === 0) throw new Error('nothing to plan');
+function first(r: api.uiapi.PlanDTO[], nothing: string): api.uiapi.PlanDTO {
+  if (!r || r.length === 0) throw new Error(nothing);
   return r[0];
 }
 
 /** Delete with data for one or many sessions: one confirmation per project folder. */
 export function DeleteDataDialog({ ids, onDone, onCancel, ...c }: Common & { ids: string[] }) {
+  const t = useT();
   const [plans, setPlans] = useState<api.uiapi.PlanDTO[] | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -45,7 +46,7 @@ export function DeleteDataDialog({ ids, onDone, onCancel, ...c }: Common & { ids
       setError(errText(e));
     });
   }, [ids]);
-  return <Sequence kind="deleteData" plans={plans} error={error} onDone={onDone} onCancel={onCancel} {...c} replanFor={(p) => () => api.PlanDeleteWithData(lockedIds(p)).then(first)} />;
+  return <Sequence kind="deleteData" plans={plans} error={error} onDone={onDone} onCancel={onCancel} {...c} replanFor={(p) => () => api.PlanDeleteWithData(lockedIds(p)).then((r) => first(r, t('dlg.nothingToPlan')))} />;
 }
 
 /** Bulk move: choose a parent folder, then confirm each planned move in turn. */
@@ -111,7 +112,7 @@ export function MoveIntoDialog({ ids, onDone, onCancel, ...c }: Common & { ids: 
       onDone={onDone}
       onCancel={onCancel}
       {...c}
-      replanFor={(p) => () => api.PlanMoveInto(lockedIds(p), parent.trim()).then(first)}
+      replanFor={(p) => () => api.PlanMoveInto(lockedIds(p), parent.trim()).then((r) => first(r, t('dlg.nothingToPlan')))}
     />
   );
 }

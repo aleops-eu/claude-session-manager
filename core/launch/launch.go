@@ -6,8 +6,11 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Command is a process to start: program, arguments and working directory
 // (empty Dir means inherit).
@@ -24,6 +27,9 @@ type Command struct {
 // the command. On linux a template with neither {dir} nor {cmd} is a terminal
 // program name. lookPath is used to detect available terminals (windows, linux).
 func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string) (string, error)) (Command, error) {
+	if !uuidRe.MatchString(sessionID) {
+		return Command{}, errors.New("invalid session id")
+	}
 	cmdWords := []string{"claude", "--resume", sessionID}
 	if strings.TrimSpace(template) != "" {
 		words, err := splitArgs(template)
@@ -57,7 +63,10 @@ func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string
 	case "windows":
 		if lookPath != nil {
 			if _, err := lookPath("wt.exe"); err == nil {
-				return Command{Name: "wt.exe", Args: append([]string{"-d", dir}, cmdWords...), Dir: dir}, nil
+				// wt.exe treats ';' as its command separator, so escape it in the dir.
+				wtDir := strings.ReplaceAll(dir, ";", `\;`)
+				args := append([]string{"-d", wtDir, "cmd.exe", "/k"}, cmdWords...)
+				return Command{Name: "wt.exe", Args: args, Dir: dir}, nil
 			}
 		}
 		// The directory goes through Command.Dir, never through cmd.exe's parser.
