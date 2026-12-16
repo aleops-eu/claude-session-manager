@@ -112,12 +112,12 @@ func TestCleanupPreview(t *testing.T) {
 		f.AddSession(f.ProjectRoot("new"), testfix.SessionOpts{})
 	})
 	h.svc.List()
-	n, b := h.svc.CleanupPreview(30)
-	if n != 1 || b <= 0 {
-		t.Errorf("preview = %d, %d", n, b)
+	p := h.svc.CleanupPreview(30)
+	if p.Count != 1 || p.Bytes <= 0 {
+		t.Errorf("preview = %+v", p)
 	}
-	if n, _ := h.svc.CleanupPreview(90); n != 0 {
-		t.Errorf("90 days = %d", n)
+	if p := h.svc.CleanupPreview(90); p.Count != 0 {
+		t.Errorf("90 days = %+v", p)
 	}
 }
 

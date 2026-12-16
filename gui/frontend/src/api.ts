@@ -5,7 +5,7 @@ import { ChooseDirectory } from '../wailsjs/go/main/Dialogs';
 export {
   Apply,
   Backups,
-  CleanupPreview, // Wails drops the second Go return value: only the count arrives
+  CleanupPreview,
   Details,
   GetClaudeSettings,
   GetToolConfig,

@@ -157,6 +157,20 @@ export namespace uiapi {
 	        this.path = source["path"];
 	    }
 	}
+	export class CleanupPreviewDTO {
+	    count: number;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupPreviewDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.count = source["count"];
+	        this.bytes = source["bytes"];
+	    }
+	}
 	export class Details {
 	    id: string;
 	    short: string;

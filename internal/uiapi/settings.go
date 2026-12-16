@@ -83,11 +83,18 @@ func (s *Service) SetClaudeSetting(scope, projectRoot, key, value string) error 
 	return settings.Set(settings.File(s.cfg, sc, projectRoot), key, v, sc)
 }
 
+// CleanupPreviewDTO is the result of CleanupPreview (one value, so Wails keeps both fields).
+type CleanupPreviewDTO struct {
+	Count int   `json:"count"`
+	Bytes int64 `json:"bytes"`
+}
+
 // CleanupPreview counts sessions older than days from the last scan.
-func (s *Service) CleanupPreview(days int) (count int, bytes int64) {
+func (s *Service) CleanupPreview(days int) CleanupPreviewDTO {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return settings.CleanupPreview(s.sessions, days, time.Now())
+	n, b := settings.CleanupPreview(s.sessions, days, time.Now())
+	return CleanupPreviewDTO{Count: n, Bytes: b}
 }
 
 // GetToolConfig returns the tool's own settings.

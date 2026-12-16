@@ -7,7 +7,7 @@ export function Apply(arg1:uiapi.ApplyRequest):Promise<uiapi.ApplyResult>;
 
 export function Backups():Promise<Array<uiapi.BackupDTO>>;
 
-export function CleanupPreview(arg1:number):Promise<number|number>;
+export function CleanupPreview(arg1:number):Promise<uiapi.CleanupPreviewDTO>;
 
 export function Details(arg1:string):Promise<uiapi.Details>;
 
