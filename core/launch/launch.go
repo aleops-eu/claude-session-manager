@@ -9,96 +9,114 @@ import (
 	"strings"
 )
 
+// Command is a process to start: program, arguments and working directory
+// (empty Dir means inherit).
+type Command struct {
+	Name string
+	Args []string
+	Dir  string
+}
+
 // TerminalCommand returns the command that opens a terminal in dir running
 // `claude --resume <sessionID>`. A non-empty template is split into arguments
-// (single and double quotes are honoured) and {dir} / {cmd} are substituted;
-// {cmd} as a whole argument expands to the separate words of the command.
-// On linux a template with neither {dir} nor {cmd} is a terminal program name.
-// lookPath is used to detect available terminals (windows, linux).
-func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string) (string, error)) (string, []string, error) {
+// (single and double quotes are honoured) and {dir} / {cmd} are substituted
+// in a single pass; {cmd} as a whole argument expands to the separate words of
+// the command. On linux a template with neither {dir} nor {cmd} is a terminal
+// program name. lookPath is used to detect available terminals (windows, linux).
+func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string) (string, error)) (Command, error) {
 	cmdWords := []string{"claude", "--resume", sessionID}
 	if strings.TrimSpace(template) != "" {
 		words, err := splitArgs(template)
 		if err != nil {
-			return "", nil, err
+			return Command{}, err
 		}
 		if len(words) == 0 {
-			return "", nil, errors.New("empty terminal template")
+			return Command{}, errors.New("empty terminal template")
 		}
 		if goos == "linux" && !strings.Contains(template, "{cmd}") && !strings.Contains(template, "{dir}") {
-			n, a := linuxCommand(words[0], words[1:], dir, sessionID)
-			return n, a, nil
+			return linuxCommand(words[0], words[1:], dir, sessionID), nil
 		}
+		repl := strings.NewReplacer("{dir}", dir, "{cmd}", strings.Join(cmdWords, " "))
 		var out []string
 		for _, w := range words {
 			if w == "{cmd}" {
 				out = append(out, cmdWords...)
 				continue
 			}
-			w = strings.ReplaceAll(w, "{dir}", dir)
-			w = strings.ReplaceAll(w, "{cmd}", strings.Join(cmdWords, " "))
-			out = append(out, w)
+			out = append(out, repl.Replace(w))
 		}
-		return out[0], out[1:], nil
+		return Command{Name: out[0], Args: out[1:], Dir: dir}, nil
 	}
 	switch goos {
 	case "darwin":
-		sh := "cd " + shQuote(dir) + " && claude --resume " + shQuote(sessionID)
-		return "osascript", []string{
+		sh := "cd -- " + shQuote(dir) + " && claude --resume " + shQuote(sessionID)
+		return Command{Name: "osascript", Args: []string{
 			"-e", `tell application "Terminal" to do script "` + appleScriptEscape(sh) + `"`,
 			"-e", `tell application "Terminal" to activate`,
-		}, nil
+		}}, nil
 	case "windows":
 		if lookPath != nil {
 			if _, err := lookPath("wt.exe"); err == nil {
-				return "wt.exe", append([]string{"-d", dir}, cmdWords...), nil
+				return Command{Name: "wt.exe", Args: append([]string{"-d", dir}, cmdWords...), Dir: dir}, nil
 			}
 		}
-		return "cmd.exe", append([]string{"/c", "start", "", "/d", dir, "cmd.exe", "/k"}, cmdWords...), nil
+		// The directory goes through Command.Dir, never through cmd.exe's parser.
+		return Command{Name: "cmd.exe", Args: append([]string{"/c", "start", "", "cmd.exe", "/k"}, cmdWords...), Dir: dir}, nil
 	default:
 		if lookPath != nil {
 			for _, term := range []string{"x-terminal-emulator", "gnome-terminal", "konsole", "xterm"} {
 				if _, err := lookPath(term); err == nil {
-					n, a := linuxCommand(term, nil, dir, sessionID)
-					return n, a, nil
+					return linuxCommand(term, nil, dir, sessionID), nil
 				}
 			}
 		}
-		return "", nil, errors.New("no terminal emulator found; set one in Settings")
+		return Command{}, errors.New("no terminal emulator found; set one in Settings")
 	}
 }
 
-// linuxCommand runs `cd dir && exec claude --resume id` through sh inside term.
-func linuxCommand(term string, termArgs []string, dir, sessionID string) (string, []string) {
+// linuxCommand runs `cd -- dir && exec claude --resume id` through sh inside term.
+func linuxCommand(term string, termArgs []string, dir, sessionID string) Command {
 	flag := "-e"
 	if filepath.Base(term) == "gnome-terminal" {
 		flag = "--"
 	}
-	script := "cd " + shQuote(dir) + " && exec claude --resume " + shQuote(sessionID)
+	script := "cd -- " + shQuote(dir) + " && exec claude --resume " + shQuote(sessionID)
 	args := append(append([]string{}, termArgs...), flag, "sh", "-c", script)
-	return term, args
+	return Command{Name: term, Args: args}
 }
 
 // RevealCommand returns the command that shows path in the file manager.
-func RevealCommand(goos, path string) (string, []string) {
+func RevealCommand(goos, path string) Command {
 	switch goos {
 	case "darwin":
-		return "open", []string{"-R", path}
+		return Command{Name: "open", Args: []string{"-R", path}}
 	case "windows":
-		return "explorer.exe", []string{"/select," + path}
+		return Command{Name: "explorer.exe", Args: []string{"/select," + path}}
 	default:
-		return "xdg-open", []string{filepath.Dir(path)}
+		return Command{Name: "xdg-open", Args: []string{filepath.Dir(path)}}
 	}
 }
 
 // Run starts the command without waiting for it to finish.
-func Run(name string, args []string) error {
-	cmd := exec.Command(name, args...)
+func Run(c Command) error {
+	cmd := exec.Command(c.Name, c.Args...)
+	cmd.Dir = c.Dir
+	prepare(cmd, c)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// explorerCmdLine builds the raw command line for explorer.exe so that
+// `/select,<path>` keeps its path quoted the way explorer expects. It returns
+// "" when c is not an explorer /select invocation.
+func explorerCmdLine(c Command) string {
+	if c.Name != "explorer.exe" || len(c.Args) != 1 || !strings.HasPrefix(c.Args[0], "/select,") {
+		return ""
+	}
+	return `explorer.exe /select,"` + strings.TrimPrefix(c.Args[0], "/select,") + `"`
 }
 
 func shQuote(s string) string {

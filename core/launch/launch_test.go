@@ -23,142 +23,196 @@ func found(names ...string) func(string) (string, error) {
 }
 
 func unescapeAppleScript(s string) string {
-	r := strings.NewReplacer(`\\`, `\`, `\"`, `"`)
-	return r.Replace(s)
+	return strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(s)
+}
+
+// shCdTarget extracts the quoted directory from "cd -- <q> && ..." and has sh
+// print it back.
+func shCdTarget(t *testing.T, sh string) string {
+	t.Helper()
+	if !strings.HasPrefix(sh, "cd -- ") {
+		t.Fatalf("sh: %q", sh)
+	}
+	q := strings.TrimPrefix(sh, "cd -- ")
+	q = q[:strings.LastIndex(q, " && ")]
+	out, err := exec.Command("sh", "-c", "printf %s "+q).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func TestTerminalCommand_DarwinQuotesPath(t *testing.T) {
-	dir := `/Users/a/мой "проект" 's`
-	name, args, err := TerminalCommand("darwin", dir, sid, "", nil)
-	if err != nil {
-		t.Fatal(err)
+	dirs := []string{
+		`/Users/a/мой "проект" 's`,
+		"/tmp/we\\ird $(x) `y`\nz",
+		"-dash",
 	}
-	if name != "osascript" || len(args) != 4 || args[0] != "-e" || args[2] != "-e" {
-		t.Fatalf("shape: %s %q", name, args)
-	}
-	if args[3] != `tell application "Terminal" to activate` {
-		t.Fatalf("activate: %q", args[3])
-	}
-	const pre = `tell application "Terminal" to do script "`
-	if !strings.HasPrefix(args[1], pre) || !strings.HasSuffix(args[1], `"`) {
-		t.Fatalf("script: %q", args[1])
-	}
-	sh := unescapeAppleScript(strings.TrimSuffix(strings.TrimPrefix(args[1], pre), `"`))
-	if !strings.HasSuffix(sh, " && claude --resume "+shQuote(sid)) && !strings.HasSuffix(sh, " && claude --resume "+sid) {
-		t.Fatalf("sh tail: %q", sh)
-	}
-	if runtime.GOOS == "windows" {
-		return
-	}
-	// Prove the quoting round-trips: have sh print the cd target.
-	cdPart := strings.TrimSuffix(strings.TrimPrefix(sh, "cd "), sh[strings.Index(sh, " && claude"):])
-	out, err := exec.Command("sh", "-c", "printf %s "+cdPart).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(out) != dir {
-		t.Fatalf("round-trip: got %q want %q", out, dir)
+	for _, dir := range dirs {
+		c, err := TerminalCommand("darwin", dir, sid, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := c.Args
+		if c.Name != "osascript" || len(args) != 4 || args[0] != "-e" || args[2] != "-e" {
+			t.Fatalf("shape: %s %q", c.Name, args)
+		}
+		if args[3] != `tell application "Terminal" to activate` {
+			t.Fatalf("activate: %q", args[3])
+		}
+		const pre = `tell application "Terminal" to do script "`
+		if !strings.HasPrefix(args[1], pre) || !strings.HasSuffix(args[1], `"`) {
+			t.Fatalf("script: %q", args[1])
+		}
+		sh := unescapeAppleScript(strings.TrimSuffix(strings.TrimPrefix(args[1], pre), `"`))
+		if !strings.HasSuffix(sh, " && claude --resume "+sid) {
+			t.Fatalf("sh tail: %q", sh)
+		}
+		if runtime.GOOS == "windows" {
+			continue
+		}
+		if got := shCdTarget(t, sh); got != dir {
+			t.Fatalf("round-trip: got %q want %q", got, dir)
+		}
 	}
 }
 
 func TestTerminalCommand_WindowsPrefersWT(t *testing.T) {
-	name, args, err := TerminalCommand("windows", `C:\a b`, sid, "", found("wt.exe"))
+	c, err := TerminalCommand("windows", `C:\a b`, sid, "", found("wt.exe"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"-d", `C:\a b`, "claude", "--resume", sid}
-	if name != "wt.exe" || !reflect.DeepEqual(args, want) {
-		t.Fatalf("got %s %q", name, args)
+	if c.Name != "wt.exe" || !reflect.DeepEqual(c.Args, want) || c.Dir != `C:\a b` {
+		t.Fatalf("got %+v", c)
 	}
 }
 
 func TestTerminalCommand_WindowsFallbackCmd(t *testing.T) {
-	name, args, err := TerminalCommand("windows", `C:\a b`, sid, "", found())
+	dir := `C:\R&D %X%`
+	c, err := TerminalCommand("windows", dir, sid, "", found())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/c", "start", "", "/d", `C:\a b`, "cmd.exe", "/k", "claude", "--resume", sid}
-	if name != "cmd.exe" || !reflect.DeepEqual(args, want) {
-		t.Fatalf("got %s %q", name, args)
+	want := []string{"/c", "start", "", "cmd.exe", "/k", "claude", "--resume", sid}
+	if c.Name != "cmd.exe" || !reflect.DeepEqual(c.Args, want) || c.Dir != dir {
+		t.Fatalf("got %+v", c)
+	}
+	for _, a := range c.Args {
+		if strings.Contains(a, dir) {
+			t.Fatalf("dir leaked into args: %q", a)
+		}
 	}
 }
 
 func TestTerminalCommand_LinuxFirstFound(t *testing.T) {
-	dir := "/home/a/it's"
-	name, args, err := TerminalCommand("linux", dir, sid, "", found("konsole", "xterm"))
+	c, err := TerminalCommand("linux", "/home/a/it's", sid, "", found("konsole", "xterm"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-e", "sh", "-c", `cd '/home/a/it'\''s' && exec claude --resume ` + sid}
-	if name != "konsole" || !reflect.DeepEqual(args, want) {
-		t.Fatalf("got %s %q", name, args)
+	want := []string{"-e", "sh", "-c", `cd -- '/home/a/it'\''s' && exec claude --resume ` + sid}
+	if c.Name != "konsole" || !reflect.DeepEqual(c.Args, want) {
+		t.Fatalf("got %+v", c)
 	}
-	name, args, _ = TerminalCommand("linux", "/d", sid, "", found("gnome-terminal", "xterm"))
-	if name != "gnome-terminal" || args[0] != "--" || args[1] != "sh" {
-		t.Fatalf("gnome: %s %q", name, args)
+	c, _ = TerminalCommand("linux", "/d", sid, "", found("gnome-terminal", "xterm"))
+	if c.Name != "gnome-terminal" || c.Args[0] != "--" || c.Args[1] != "sh" {
+		t.Fatalf("gnome: %+v", c)
 	}
-	name, _, _ = TerminalCommand("linux", "/d", sid, "", found("x-terminal-emulator", "gnome-terminal"))
-	if name != "x-terminal-emulator" {
-		t.Fatalf("order: %s", name)
+	c, _ = TerminalCommand("linux", "/d", sid, "", found("x-terminal-emulator", "gnome-terminal"))
+	if c.Name != "x-terminal-emulator" {
+		t.Fatalf("order: %s", c.Name)
+	}
+	c, _ = TerminalCommand("linux", "-dash", sid, "", found("xterm"))
+	if runtime.GOOS != "windows" {
+		if got := shCdTarget(t, c.Args[3]); got != "-dash" {
+			t.Fatalf("dash dir: %q", got)
+		}
 	}
 }
 
 func TestTerminalCommand_LinuxNoneFound(t *testing.T) {
-	_, _, err := TerminalCommand("linux", "/d", sid, "", found())
+	_, err := TerminalCommand("linux", "/d", sid, "", found())
 	if err == nil || err.Error() != "no terminal emulator found; set one in Settings" {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestTerminalCommand_LinuxProgramNameTemplate(t *testing.T) {
-	name, args, err := TerminalCommand("linux", "/d x", sid, "alacritty", found())
+	c, err := TerminalCommand("linux", "/d x", sid, "alacritty", found())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-e", "sh", "-c", `cd '/d x' && exec claude --resume ` + sid}
-	if name != "alacritty" || !reflect.DeepEqual(args, want) {
-		t.Fatalf("got %s %q", name, args)
+	want := []string{"-e", "sh", "-c", `cd -- '/d x' && exec claude --resume ` + sid}
+	if c.Name != "alacritty" || !reflect.DeepEqual(c.Args, want) {
+		t.Fatalf("got %+v", c)
 	}
-	name, args, _ = TerminalCommand("linux", "/d", sid, "gnome-terminal", found())
-	if name != "gnome-terminal" || args[0] != "--" {
-		t.Fatalf("gnome template: %s %q", name, args)
+	c, _ = TerminalCommand("linux", "/d", sid, "gnome-terminal", found())
+	if c.Name != "gnome-terminal" || c.Args[0] != "--" {
+		t.Fatalf("gnome template: %+v", c)
+	}
+}
+
+func TestTerminalCommand_BlankTemplateUsesDefault(t *testing.T) {
+	c, err := TerminalCommand("linux", "/d", sid, "  \t ", found("xterm"))
+	if err != nil || c.Name != "xterm" {
+		t.Fatalf("got %+v %v", c, err)
 	}
 }
 
 func TestTerminalCommand_Template(t *testing.T) {
 	for _, goos := range []string{"darwin", "linux", "windows"} {
-		name, args, err := TerminalCommand(goos, "/p q", sid, `kitty --directory {dir} {cmd}`, nil)
+		c, err := TerminalCommand(goos, "/p q", sid, `kitty --directory {dir} {cmd}`, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []string{"--directory", "/p q", "claude", "--resume", sid}
-		if name != "kitty" || !reflect.DeepEqual(args, want) {
-			t.Fatalf("%s: got %s %q", goos, name, args)
+		if c.Name != "kitty" || !reflect.DeepEqual(c.Args, want) {
+			t.Fatalf("%s: got %+v", goos, c)
 		}
 	}
-	name, args, err := TerminalCommand("linux", "/p", sid, `"my term" --title 'a b' {cmd}`, nil)
-	if err != nil || name != "my term" || !reflect.DeepEqual(args, []string{"--title", "a b", "claude", "--resume", sid}) {
-		t.Fatalf("quotes: %s %q %v", name, args, err)
+	c, err := TerminalCommand("linux", "/p", sid, `"my term" --title 'a b' {cmd}`, nil)
+	if err != nil || c.Name != "my term" || !reflect.DeepEqual(c.Args, []string{"--title", "a b", "claude", "--resume", sid}) {
+		t.Fatalf("quotes: %+v %v", c, err)
 	}
-	if _, _, err := TerminalCommand("linux", "/p", sid, `"unterminated {cmd}`, nil); err == nil {
+	if _, err := TerminalCommand("linux", "/p", sid, `"unterminated {cmd}`, nil); err == nil {
 		t.Fatal("want error for unterminated quote")
+	}
+}
+
+func TestTerminalCommand_TemplateSinglePass(t *testing.T) {
+	c, err := TerminalCommand("linux", "/x/{cmd}/y", sid, `t --d={dir} --c={cmd}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--d=/x/{cmd}/y", "--c=claude --resume " + sid}
+	if !reflect.DeepEqual(c.Args, want) {
+		t.Fatalf("got %q", c.Args)
 	}
 }
 
 func TestRevealCommand(t *testing.T) {
 	cases := []struct {
-		goos, path, name string
-		args             []string
+		goos, path string
+		want       Command
 	}{
-		{"darwin", "/a/b", "open", []string{"-R", "/a/b"}},
-		{"windows", `C:\a\b`, "explorer.exe", []string{`/select,C:\a\b`}},
-		{"linux", "/a/b", "xdg-open", []string{"/a"}},
+		{"darwin", "/a/b", Command{Name: "open", Args: []string{"-R", "/a/b"}}},
+		{"windows", `C:\a\b`, Command{Name: "explorer.exe", Args: []string{`/select,C:\a\b`}}},
+		{"linux", "/a/b", Command{Name: "xdg-open", Args: []string{"/a"}}},
 	}
 	for _, c := range cases {
-		n, a := RevealCommand(c.goos, c.path)
-		if n != c.name || !reflect.DeepEqual(a, c.args) {
-			t.Errorf("%s: got %s %q", c.goos, n, a)
+		if got := RevealCommand(c.goos, c.path); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %+v", c.goos, got)
 		}
+	}
+}
+
+func TestExplorerCmdLine(t *testing.T) {
+	c := RevealCommand("windows", `C:\a b\c.jsonl`)
+	if got, want := explorerCmdLine(c), `explorer.exe /select,"C:\a b\c.jsonl"`; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	if got := explorerCmdLine(RevealCommand("darwin", "/a")); got != "" {
+		t.Fatalf("non-explorer: %q", got)
 	}
 }
 
@@ -166,10 +220,11 @@ func TestRun(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip()
 	}
-	if err := Run("true", nil); err != nil {
+	dir := t.TempDir()
+	if err := Run(Command{Name: "true", Dir: dir}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Run("/nonexistent/prog", nil); err == nil {
+	if err := Run(Command{Name: "/nonexistent/prog"}); err == nil {
 		t.Fatal("want error")
 	}
 }
