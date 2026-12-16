@@ -4,6 +4,7 @@ package toolconfig
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -16,6 +17,27 @@ type Config struct {
 	ClaudeDir string `json:"claudeDir"`
 	Language  string `json:"language"`
 	Terminal  string `json:"terminal"`
+	// BackupDays is how long backups are kept: nil means the default (30),
+	// 0 means keep forever.
+	BackupDays *int `json:"backupDays,omitempty"`
+}
+
+const defaultBackupDays = 30
+
+// EffectiveBackupDays returns the retention in days (0 = keep forever).
+func (c Config) EffectiveBackupDays() int {
+	if c.BackupDays == nil {
+		return defaultBackupDays
+	}
+	return *c.BackupDays
+}
+
+// ValidateBackupDays rejects negative retention values.
+func ValidateBackupDays(n int) error {
+	if n < 0 {
+		return fmt.Errorf("backup retention must not be negative: %d", n)
+	}
+	return nil
 }
 
 // Load reads toolDir/settings.json; a missing file gives the zero Config.

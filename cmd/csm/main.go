@@ -18,17 +18,17 @@ import (
 	"github.com/alexleyn/csm/core/ops"
 	"github.com/alexleyn/csm/core/paths"
 	"github.com/alexleyn/csm/core/session"
+	"github.com/alexleyn/csm/core/toolconfig"
 	"github.com/alexleyn/csm/internal/appname"
 )
 
 // Exit codes.
 const (
-	exitOK       = 0
-	exitError    = 1
-	exitBlocked  = 2
-	exitOthers   = 3
-	exitNoTTY    = 4
-	backupMaxAge = 30 * 24 * time.Hour
+	exitOK      = 0
+	exitError   = 1
+	exitBlocked = 2
+	exitOthers  = 3
+	exitNoTTY   = 4
 )
 
 // exitErr carries an exit code (and an optional message for stderr).
@@ -45,6 +45,7 @@ type app struct {
 	out, err  io.Writer
 	isTTY     func() bool
 	runClaude func(dir string, args []string) error
+	trash     func(path string) error // nil: the OS trash
 
 	reader *bufio.Reader
 	yes    bool
@@ -107,12 +108,16 @@ func (a *app) rootCmd() *cobra.Command {
 				return err
 			}
 			a.cfg, a.toolDir = cfg, td
-			_ = backup.Prune(td, backupMaxAge)
+			if tc, err := toolconfig.Load(td); err == nil {
+				if days := tc.EffectiveBackupDays(); days > 0 {
+					_ = backup.Prune(td, time.Duration(days)*24*time.Hour)
+				}
+			}
 			return nil
 		},
 	}
 	root.PersistentFlags().BoolVarP(&a.yes, "yes", "y", false, "skip the confirmation prompt (never implies --yes-all-sessions)")
-	root.AddCommand(a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd())
+	root.AddCommand(a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd())
 	return root
 }
 

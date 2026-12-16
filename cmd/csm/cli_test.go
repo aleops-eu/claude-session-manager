@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/alexleyn/csm/core/testfix"
+	"github.com/alexleyn/csm/core/toolconfig"
+	"github.com/alexleyn/csm/internal/appname"
 )
 
 type env struct {
@@ -495,5 +497,100 @@ func TestPrintPlan_LegendOnlyWithPlusRows(t *testing.T) {
 	a.printPlan(ops.Plan{Op: "delete", Affected: []ops.Affected{{Session: s, Locked: true}, {Session: s}}})
 	if !strings.Contains(buf.String(), "+ = also affected") {
 		t.Errorf("legend missing: %q", buf.String())
+	}
+}
+
+func (e *env) toolDir(t *testing.T) string {
+	t.Helper()
+	td, err := appname.ToolDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return td
+}
+
+func (e *env) mkBackup(t *testing.T, id string, age time.Duration) {
+	t.Helper()
+	td := e.toolDir(t)
+	m := &backup.Manifest{ID: id, Op: "delete", Created: time.Now().Add(-age)}
+	if err := os.MkdirAll(filepath.Join(td, "backups", id), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Save(td); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) runTrash(moved *[]string, args ...string) (string, string, int) {
+	var out, errb bytes.Buffer
+	a := &app{in: strings.NewReader(e.stdin), out: &out, err: &errb, isTTY: func() bool { return e.tty },
+		trash: func(p string) error { *moved = append(*moved, p); return nil }}
+	code := a.execute(args)
+	return out.String(), errb.String(), code
+}
+
+func TestPrune_SkippedWhenBackupDaysZero(t *testing.T) {
+	e := newEnv(t)
+	e.mkBackup(t, "ancient", 400*24*time.Hour)
+	zero := 0
+	if err := toolconfig.Save(e.toolDir(t), toolconfig.Config{BackupDays: &zero}); err != nil {
+		t.Fatal(err)
+	}
+	if _, errb, code := e.run("restore", "--list"); code != 0 {
+		t.Fatalf("%d %s", code, errb)
+	}
+	if _, err := os.Stat(filepath.Join(e.toolDir(t), "backups", "ancient")); err != nil {
+		t.Fatalf("backup should survive: %v", err)
+	}
+	if err := toolconfig.Save(e.toolDir(t), toolconfig.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	e.run("restore", "--list")
+	if _, err := os.Stat(filepath.Join(e.toolDir(t), "backups", "ancient")); err == nil {
+		t.Fatal("default retention should prune it")
+	}
+}
+
+func TestBackupsRm_AllYes(t *testing.T) {
+	e := newEnv(t)
+	e.mkBackup(t, "b1", time.Hour)
+	e.mkBackup(t, "b2", 2*time.Hour)
+	var moved []string
+	_, errb, code := e.runTrash(&moved, "backups", "rm", "--all", "-y")
+	if code != 0 || len(moved) != 2 {
+		t.Fatalf("code %d moved %v err %s", code, moved, errb)
+	}
+}
+
+func TestBackupsRm_NoYesDeletesNothing(t *testing.T) {
+	e := newEnv(t)
+	e.mkBackup(t, "b1", time.Hour)
+	var moved []string
+	out, _, code := e.runTrash(&moved, "backups", "rm", "b1")
+	if code != exitNoTTY || len(moved) != 0 || !strings.Contains(out, "1 backup") {
+		t.Fatalf("code %d moved %v out %q", code, moved, out)
+	}
+	out, _, code = e.runTrash(&moved, "backups", "rm", "--all")
+	if code != exitNoTTY || len(moved) != 0 {
+		t.Fatalf("all: code %d moved %v out %q", code, moved, out)
+	}
+}
+
+func TestBackupsRm_IdsAndErrors(t *testing.T) {
+	e := newEnv(t)
+	e.mkBackup(t, "b1", time.Hour)
+	e.mkBackup(t, "b2", time.Hour)
+	var moved []string
+	if _, errb, code := e.runTrash(&moved, "backups", "rm", "b1", "-y"); code != 0 || len(moved) != 1 {
+		t.Fatalf("code %d moved %v %s", code, moved, errb)
+	}
+	if _, _, code := e.runTrash(&moved, "backups", "rm", "../x", "-y"); code != exitError {
+		t.Fatalf("bad id code %d", code)
+	}
+	if _, _, code := e.runTrash(&moved, "backups", "rm", "-y"); code != exitError {
+		t.Fatalf("no args code %d", code)
+	}
+	if _, _, code := e.runTrash(&moved, "backups", "rm", "--all", "b2", "-y"); code != exitError {
+		t.Fatalf("all+id code %d", code)
 	}
 }

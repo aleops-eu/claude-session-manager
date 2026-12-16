@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -256,4 +257,64 @@ func Prune(toolDir string, maxAge time.Duration) error {
 		}
 	}
 	return firstErr
+}
+
+// Size returns the total bytes of the files in backup id.
+func Size(toolDir, id string) (int64, error) {
+	if err := checkID(id); err != nil {
+		return 0, err
+	}
+	var total int64
+	err := filepath.WalkDir(filepath.Join(backupsDir(toolDir), id), func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			total += info.Size()
+		}
+		return nil
+	})
+	return total, err
+}
+
+func checkID(id string) error {
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) || strings.Contains(id, "..") {
+		return fmt.Errorf("invalid backup id")
+	}
+	return nil
+}
+
+// Mover disposes of a path (normally by moving it to the OS trash).
+type Mover func(path string) error
+
+// Delete moves the given backups out with move. Only directories holding a
+// valid manifest whose id matches the directory name are touched. It carries
+// on past failures and returns a joined error naming each failed id.
+func Delete(toolDir string, ids []string, move Mover) (deleted []string, err error) {
+	var errs []error
+	for _, id := range ids {
+		if e := checkID(id); e != nil {
+			errs = append(errs, fmt.Errorf("%q: %w", id, e))
+			continue
+		}
+		m, e := Load(toolDir, id)
+		if e != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", id, e))
+			continue
+		}
+		if m.ID != id {
+			errs = append(errs, fmt.Errorf("%s: manifest id mismatch", id))
+			continue
+		}
+		if e := move(filepath.Join(backupsDir(toolDir), id)); e != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", id, e))
+			continue
+		}
+		deleted = append(deleted, id)
+	}
+	return deleted, errors.Join(errs...)
 }

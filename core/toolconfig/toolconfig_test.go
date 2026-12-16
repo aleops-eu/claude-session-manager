@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -33,5 +34,42 @@ func TestToolconfig_MissingFile(t *testing.T) {
 	got, err := Load(t.TempDir())
 	if err != nil || got != (Config{}) {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestBackupDays(t *testing.T) {
+	dir := t.TempDir()
+	if c, _ := Load(dir); c.BackupDays != nil || c.EffectiveBackupDays() != 30 {
+		t.Fatalf("default: %+v", c)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if len(b) != 0 {
+		t.Fatalf("unexpected file: %s", b)
+	}
+	if err := Save(dir, Config{}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, "settings.json"))
+	if strings.Contains(string(b), "backupDays") {
+		t.Errorf("nil BackupDays must be omitted: %s", b)
+	}
+	for _, n := range []int{0, 7} {
+		n := n
+		if err := Save(dir, Config{BackupDays: &n}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load(dir)
+		if err != nil || got.BackupDays == nil || *got.BackupDays != n || got.EffectiveBackupDays() != n {
+			t.Fatalf("n=%d got %+v, %v", n, got, err)
+		}
+	}
+}
+
+func TestValidateBackupDays(t *testing.T) {
+	if ValidateBackupDays(-1) == nil {
+		t.Error("-1 must be rejected")
+	}
+	if ValidateBackupDays(0) != nil || ValidateBackupDays(30) != nil {
+		t.Error("0 and 30 are valid")
 	}
 }

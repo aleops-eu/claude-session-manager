@@ -1,9 +1,11 @@
 package backup
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -167,5 +169,77 @@ func TestCreateTopLevelSymlinkCopiesContent(t *testing.T) {
 	b, _ := os.ReadFile(stored)
 	if string(b) != `{"a":1}` {
 		t.Fatalf("content %q", b)
+	}
+}
+
+func mkBackup(t *testing.T, tool, id string) {
+	t.Helper()
+	m := &Manifest{ID: id, Op: "delete", Created: time.Now()}
+	os.MkdirAll(filepath.Join(tool, "backups", id), 0o755)
+	if err := m.Save(tool); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSize(t *testing.T) {
+	tool := t.TempDir()
+	mkBackup(t, tool, "b1")
+	os.MkdirAll(filepath.Join(tool, "backups", "b1", "files"), 0o755)
+	os.WriteFile(filepath.Join(tool, "backups", "b1", "files", "x"), []byte("12345"), 0o644)
+	n, err := Size(tool, "b1")
+	if err != nil || n < 5 {
+		t.Fatalf("size %d, %v", n, err)
+	}
+	if _, err := Size(tool, "../x"); err == nil {
+		t.Error("bad id must fail")
+	}
+}
+
+func TestDelete(t *testing.T) {
+	tool := t.TempDir()
+	mkBackup(t, tool, "ok1")
+	mkBackup(t, tool, "ok2")
+	os.MkdirAll(filepath.Join(tool, "backups", "corrupt"), 0o755)
+	os.WriteFile(filepath.Join(tool, "backups", "corrupt", "manifest.json"), []byte("{"), 0o644)
+	// manifest id differs from the dir name
+	os.MkdirAll(filepath.Join(tool, "backups", "liar"), 0o755)
+	os.WriteFile(filepath.Join(tool, "backups", "liar", "manifest.json"), []byte(`{"id":"other"}`), 0o644)
+
+	var moved []string
+	mover := func(p string) error { moved = append(moved, p); return nil }
+	done, err := Delete(tool, []string{"ok1", "../x", "a/b", "corrupt", "liar", "ok2"}, mover)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	for _, id := range []string{"../x", "a/b", "corrupt", "liar"} {
+		if !strings.Contains(err.Error(), id) {
+			t.Errorf("error should name %q: %v", id, err)
+		}
+	}
+	want := []string{filepath.Join(tool, "backups", "ok1"), filepath.Join(tool, "backups", "ok2")}
+	if len(moved) != 2 || moved[0] != want[0] || moved[1] != want[1] {
+		t.Fatalf("moved %v", moved)
+	}
+	if len(done) != 2 || done[0] != "ok1" || done[1] != "ok2" {
+		t.Fatalf("deleted %v", done)
+	}
+}
+
+func TestDelete_ContinuesAfterMoverError(t *testing.T) {
+	tool := t.TempDir()
+	mkBackup(t, tool, "a")
+	mkBackup(t, tool, "b")
+	mover := func(p string) error {
+		if filepath.Base(p) == "a" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	done, err := Delete(tool, []string{"a", "b"}, mover)
+	if err == nil || !strings.Contains(err.Error(), "a") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("err %v", err)
+	}
+	if len(done) != 1 || done[0] != "b" {
+		t.Fatalf("deleted %v", done)
 	}
 }
