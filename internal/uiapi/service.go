@@ -177,6 +177,32 @@ func dirSize(root string) int64 {
 	return n
 }
 
+// PlanMove plans moving a session's project folder to newRoot.
+func (s *Service) PlanMove(id, newRoot string) (PlanDTO, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := ops.PlanMove(s.env(), id, newRoot)
+	if err != nil {
+		return PlanDTO{}, err
+	}
+	return toPlanDTO(s.plans.put(p), p), nil
+}
+
+// PlanMoveInto plans moving the selected sessions' projects into parent.
+func (s *Service) PlanMoveInto(ids []string, parent string) ([]PlanDTO, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ps, err := ops.PlanMoveInto(s.env(), ids, parent)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PlanDTO, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, toPlanDTO(s.plans.put(p), p))
+	}
+	return out, nil
+}
+
 // Apply runs a stored plan once; the plan is dropped before it executes.
 func (s *Service) Apply(r ApplyRequest) ApplyResult {
 	s.mu.Lock()
@@ -200,6 +226,10 @@ func (s *Service) Apply(r ApplyRequest) ApplyResult {
 		m, err = ops.ApplyDelete(env, p, consent)
 	case "delete-data":
 		m, err = ops.ApplyDeleteWithData(env, p, consent)
+	case "move":
+		m, err = ops.ApplyMove(env, p, consent)
+	case "restore-delete", "restore-delete-data", "restore-move":
+		err = ops.ApplyRestore(env, p, consent)
 	default:
 		err = fmt.Errorf("unsupported operation %q", p.Op)
 	}

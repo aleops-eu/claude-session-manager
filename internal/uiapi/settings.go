@@ -1,0 +1,123 @@
+package uiapi
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/alexleyn/csm/core/paths"
+	"github.com/alexleyn/csm/core/settings"
+	"github.com/alexleyn/csm/core/toolconfig"
+)
+
+// ClaudeSettings is the managed subset of a Claude Code settings.json. A nil
+// field means "not set"; the frontend shows Claude's default (30 / 0 / true).
+type ClaudeSettings struct {
+	Scope                           string `json:"scope"`
+	ProjectRoot                     string `json:"projectRoot"`
+	CleanupPeriodDays               *int   `json:"cleanupPeriodDays"`
+	DesktopSessionCleanupPeriodDays *int   `json:"desktopSessionCleanupPeriodDays"`
+	FileCheckpointingEnabled        *bool  `json:"fileCheckpointingEnabled"`
+	Path                            string `json:"path"`
+}
+
+func parseScope(scope, projectRoot string) (settings.Scope, error) {
+	switch scope {
+	case "user":
+		return settings.ScopeUser, nil
+	case "project":
+		if strings.TrimSpace(projectRoot) == "" {
+			return 0, fmt.Errorf("project folder is required for project settings")
+		}
+		return settings.ScopeProject, nil
+	}
+	return 0, fmt.Errorf("unknown settings scope %q", scope)
+}
+
+// GetClaudeSettings reads the managed keys from the scope's settings.json.
+func (s *Service) GetClaudeSettings(scope, projectRoot string) (ClaudeSettings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sc, err := parseScope(scope, projectRoot)
+	if err != nil {
+		return ClaudeSettings{}, err
+	}
+	path := settings.File(s.cfg, sc, projectRoot)
+	out := ClaudeSettings{Scope: scope, ProjectRoot: projectRoot, Path: path}
+	for _, k := range []string{settings.KeyCleanupPeriodDays, settings.KeyDesktopCleanupPeriodDays, settings.KeyFileCheckpointing} {
+		v, set, err := settings.Get(path, k)
+		if err != nil {
+			return ClaudeSettings{}, err
+		}
+		if !set {
+			continue
+		}
+		switch x := v.(type) {
+		case int:
+			if k == settings.KeyCleanupPeriodDays {
+				out.CleanupPeriodDays = &x
+			} else if k == settings.KeyDesktopCleanupPeriodDays {
+				out.DesktopSessionCleanupPeriodDays = &x
+			}
+		case bool:
+			if k == settings.KeyFileCheckpointing {
+				out.FileCheckpointingEnabled = &x
+			}
+		}
+	}
+	return out, nil
+}
+
+// SetClaudeSetting validates and writes one key; core rejects invalid values.
+func (s *Service) SetClaudeSetting(scope, projectRoot, key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sc, err := parseScope(scope, projectRoot)
+	if err != nil {
+		return err
+	}
+	v, err := settings.ParseValue(key, value)
+	if err != nil {
+		return err
+	}
+	return settings.Set(settings.File(s.cfg, sc, projectRoot), key, v, sc)
+}
+
+// CleanupPreview counts sessions older than days from the last scan.
+func (s *Service) CleanupPreview(days int) (count int, bytes int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return settings.CleanupPreview(s.sessions, days, time.Now())
+}
+
+// GetToolConfig returns the tool's own settings.
+func (s *Service) GetToolConfig() toolconfig.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tool
+}
+
+// SetToolConfig saves the tool settings. A changed ClaudeDir is re-detected
+// first (nothing is saved if it is invalid) and the session cache is dropped,
+// so the next List scans the new folder.
+func (s *Service) SetToolConfig(c toolconfig.Config) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cfg := s.cfg
+	changed := c.ClaudeDir != s.tool.ClaudeDir
+	if changed {
+		var err error
+		if cfg, err = paths.DetectWith(c.ClaudeDir); err != nil {
+			return err
+		}
+	}
+	if err := toolconfig.Save(s.toolDir, c); err != nil {
+		return err
+	}
+	s.tool = c
+	if changed {
+		s.cfg = cfg
+		s.sessions = nil
+	}
+	return nil
+}

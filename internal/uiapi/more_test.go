@@ -1,0 +1,208 @@
+package uiapi
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alexleyn/csm/core/testfix"
+	"github.com/alexleyn/csm/core/toolconfig"
+)
+
+func TestPlanMove_AndApply(t *testing.T) {
+	var id, root string
+	h := newHarness(t, func(f *testfix.Fix) {
+		root = f.ProjectRoot("a")
+		id = f.AddSession(root, testfix.SessionOpts{})
+	})
+	h.svc.List()
+	dest := filepath.Join(t.TempDir(), "moved")
+	p, err := h.svc.PlanMove(id, dest)
+	if err != nil || len(p.Blockers) != 0 {
+		t.Fatal(err, p.Blockers)
+	}
+	if r := h.svc.Apply(ApplyRequest{PlanID: p.ID, Consented: []string{id}}); r.Error != "" || r.BackupID == "" {
+		t.Fatalf("result = %+v", r)
+	}
+	rows := h.svc.List().Rows
+	if len(rows) != 1 || rows[0].Root != dest {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
+		t.Errorf("old root still there: %v", err)
+	}
+}
+
+func TestPlanMoveInto_TwoRoots(t *testing.T) {
+	var a, b string
+	h := newHarness(t, func(f *testfix.Fix) {
+		a = f.AddSession(f.ProjectRoot("one"), testfix.SessionOpts{})
+		b = f.AddSession(f.ProjectRoot("two"), testfix.SessionOpts{})
+	})
+	h.svc.List()
+	parent := t.TempDir()
+	ps, err := h.svc.PlanMoveInto([]string{a, b}, parent)
+	if err != nil || len(ps) != 2 {
+		t.Fatalf("plans = %+v, %v", ps, err)
+	}
+	for _, p := range ps {
+		if p.Op != "move" || !strings.HasPrefix(p.NewRoot, parent) || p.Affected == nil {
+			t.Errorf("plan = %+v", p)
+		}
+		if r := h.svc.Apply(ApplyRequest{PlanID: p.ID, Consented: []string{a, b}}); r.Error != "" {
+			t.Fatal(r.Error)
+		}
+	}
+	for _, r := range h.svc.List().Rows {
+		if !strings.HasPrefix(r.Root, parent) {
+			t.Errorf("root = %q", r.Root)
+		}
+	}
+}
+
+func TestClaudeSettings_RoundTripUserScope(t *testing.T) {
+	h := newHarness(t, nil)
+	cs, err := h.svc.GetClaudeSettings("user", "")
+	if err != nil || cs.CleanupPeriodDays != nil || cs.FileCheckpointingEnabled != nil || cs.Path == "" {
+		t.Fatalf("initial = %+v, %v", cs, err)
+	}
+	for k, v := range map[string]string{"cleanupPeriodDays": "14", "desktopSessionCleanupPeriodDays": "3", "fileCheckpointingEnabled": "false"} {
+		if err := h.svc.SetClaudeSetting("user", "", k, v); err != nil {
+			t.Fatal(k, err)
+		}
+	}
+	cs, err = h.svc.GetClaudeSettings("user", "")
+	if err != nil || cs.CleanupPeriodDays == nil || *cs.CleanupPeriodDays != 14 ||
+		*cs.DesktopSessionCleanupPeriodDays != 3 || *cs.FileCheckpointingEnabled {
+		t.Fatalf("got = %+v, %v", cs, err)
+	}
+	if err := h.svc.SetClaudeSetting("user", "", "cleanupPeriodDays", "0"); err == nil {
+		t.Error("0 accepted")
+	}
+	if err := h.svc.SetClaudeSetting("bogus", "", "cleanupPeriodDays", "5"); err == nil {
+		t.Error("bad scope accepted")
+	}
+}
+
+func TestClaudeSettings_ProjectScopeRejectsDesktopKey(t *testing.T) {
+	h := newHarness(t, nil)
+	root := t.TempDir()
+	err := h.svc.SetClaudeSetting("project", root, "desktopSessionCleanupPeriodDays", "3")
+	if err == nil || !strings.Contains(err.Error(), "user settings") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := h.svc.SetClaudeSetting("project", "", "cleanupPeriodDays", "3"); err == nil {
+		t.Error("empty project root accepted")
+	}
+	if err := h.svc.SetClaudeSetting("project", root, "cleanupPeriodDays", "9"); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := h.svc.GetClaudeSettings("project", root)
+	if err != nil || cs.CleanupPeriodDays == nil || *cs.CleanupPeriodDays != 9 {
+		t.Fatalf("got = %+v, %v", cs, err)
+	}
+}
+
+func TestCleanupPreview(t *testing.T) {
+	h := newHarness(t, func(f *testfix.Fix) {
+		old := time.Now().AddDate(0, 0, -60)
+		f.AddSession(f.ProjectRoot("old"), testfix.SessionOpts{Start: old, End: old})
+		f.AddSession(f.ProjectRoot("new"), testfix.SessionOpts{})
+	})
+	h.svc.List()
+	n, b := h.svc.CleanupPreview(30)
+	if n != 1 || b <= 0 {
+		t.Errorf("preview = %d, %d", n, b)
+	}
+	if n, _ := h.svc.CleanupPreview(90); n != 0 {
+		t.Errorf("90 days = %d", n)
+	}
+}
+
+func TestToolConfig_ClaudeDirSwitch(t *testing.T) {
+	h := newHarness(t, func(f *testfix.Fix) { f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
+	if len(h.svc.List().Rows) != 1 {
+		t.Fatal("first dir")
+	}
+	f2 := testfix.New(t)
+	f2.AddSession(f2.ProjectRoot("b1"), testfix.SessionOpts{})
+	f2.AddSession(f2.ProjectRoot("b2"), testfix.SessionOpts{})
+	c := h.svc.GetToolConfig()
+	c.ClaudeDir = f2.Config().ConfigDir
+	c.Language = "ru"
+	if err := h.svc.SetToolConfig(c); err != nil {
+		t.Fatal(err)
+	}
+	res := h.svc.List()
+	if res.Total != 2 || res.ConfigDir != f2.Config().ConfigDir {
+		t.Fatalf("list = %+v", res)
+	}
+	saved, err := toolconfig.Load(h.svc.toolDir)
+	if err != nil || saved.ClaudeDir != c.ClaudeDir || saved.Language != "ru" {
+		t.Fatalf("saved = %+v, %v", saved, err)
+	}
+}
+
+func TestBackups_RestoreDelete(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
+	h.svc.List()
+	p, err := h.svc.PlanDelete([]string{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := h.svc.Apply(ApplyRequest{PlanID: p.ID, Consented: []string{id}})
+	if r.Error != "" || len(h.svc.List().Rows) != 0 {
+		t.Fatalf("delete = %+v", r)
+	}
+	bs, err := h.svc.Backups()
+	if err != nil || len(bs) != 1 || bs[0].ID != r.BackupID || bs[0].Op != "delete" || bs[0].Sessions != 1 || bs[0].Restored {
+		t.Fatalf("backups = %+v, %v", bs, err)
+	}
+	rp, err := h.svc.PlanRestore(bs[0].ID)
+	if err != nil || rp.Op != "restore-delete" || len(rp.Blockers) != 0 {
+		t.Fatalf("plan = %+v, %v", rp, err)
+	}
+	if rr := h.svc.Apply(ApplyRequest{PlanID: rp.ID}); rr.Error != "" {
+		t.Fatal(rr.Error)
+	}
+	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].ID != id {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if bs, _ := h.svc.Backups(); len(bs) != 1 || !bs[0].Restored {
+		t.Fatalf("backups = %+v", bs)
+	}
+	if rp, _ := h.svc.PlanRestore(bs[0].ID); len(rp.Blockers) == 0 {
+		t.Error("second restore not blocked")
+	}
+}
+
+func TestBackups_RestoreMoveAndCount(t *testing.T) {
+	var id, root string
+	h := newHarness(t, func(f *testfix.Fix) {
+		root = f.ProjectRoot("a")
+		id = f.AddSession(root, testfix.SessionOpts{})
+	})
+	h.svc.List()
+	p, _ := h.svc.PlanMove(id, filepath.Join(t.TempDir(), "m"))
+	if r := h.svc.Apply(ApplyRequest{PlanID: p.ID, Consented: []string{id}}); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	bs, _ := h.svc.Backups()
+	if len(bs) != 1 || bs[0].Op != "move" || bs[0].Sessions != 1 {
+		t.Fatalf("backups = %+v", bs)
+	}
+	rp, err := h.svc.PlanRestore(bs[0].ID)
+	if err != nil || rp.Op != "restore-move" || len(rp.Blockers) != 0 {
+		t.Fatalf("plan = %+v, %v", rp, err)
+	}
+	if rr := h.svc.Apply(ApplyRequest{PlanID: rp.ID, Consented: []string{id}}); rr.Error != "" {
+		t.Fatal(rr.Error)
+	}
+	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].Root != root {
+		t.Fatalf("rows = %+v", rows)
+	}
+}
+
