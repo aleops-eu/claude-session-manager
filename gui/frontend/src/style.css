@@ -5,3 +5,7 @@
 body {
   margin: 0;
 }
+.banner, .toast { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 12px; font-size: 12px; }
+.banner { background: #fdecea; color: #a93226; border-bottom: 1px solid #e3b0a9; }
+.toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 20; background: #333; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px #0004; }
+.toast .link { color: #fff; border: 0; background: transparent; text-decoration: underline; cursor: pointer; }

@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as api from '../api';
+import { useT } from '../i18n';
+import Footer from './Footer';
+import RowMenu, { type RowAction } from './RowMenu';
+import Toolbar from './Toolbar';
+import {
+  DEFAULT_SORT,
+  detectPlatform,
+  displayName,
+  filterRows,
+  formatDate,
+  formatSize,
+  homeFromConfigDir,
+  shortPath,
+  sortRows,
+  type Filter,
+  type Row,
+  type SortCol,
+} from './model';
+import './table.css';
+
+/** Actions the table asks the app to carry out (dialogs live in the app). */
+export type TableAction =
+  | { kind: 'rename' | 'move' | 'delete' | 'deleteData'; ids: string[] }
+  | { kind: 'details'; id: string }
+  | { kind: 'settings' };
+
+interface Props {
+  result: api.uiapi.ListResult;
+  onRefresh: () => void;
+  onAction: (a: TableAction) => void;
+  onError: (message: string) => void;
+}
+
+const COLUMNS: { col: SortCol; key: string }[] = [
+  { col: 'id', key: 'col.id' },
+  { col: 'name', key: 'col.name' },
+  { col: 'root', key: 'col.path' },
+  { col: 'model', key: 'col.model' },
+  { col: 'created', key: 'col.created' },
+  { col: 'modified', key: 'col.modified' },
+  { col: 'git', key: 'col.git' },
+  { col: 'size', key: 'col.size' },
+  { col: 'messages', key: 'col.messages' },
+];
+
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export default function SessionTable({ result, onRefresh, onAction, onError }: Props) {
+  const t = useT();
+  const platform = useMemo(detectPlatform, []);
+  const home = homeFromConfigDir(result.configDir ?? '');
+  const rows = useMemo(() => result.rows ?? [], [result.rows]);
+
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState(DEFAULT_SORT);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const counts = useMemo(
+    () => ({
+      all: rows.length,
+      missing: rows.filter((r) => r.rootMissing).length,
+      running: rows.filter((r) => r.running).length,
+    }),
+    [rows],
+  );
+  const visible = useMemo(
+    () => sortRows(filterRows(rows, filter, query), sort.col, sort.desc),
+    [rows, filter, query, sort],
+  );
+  const selectable = useMemo(() => visible.filter((r) => r.recognized), [visible]);
+
+  // Forget selected sessions that disappeared after a refresh.
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(rows.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [rows]);
+
+  const onQuery = useCallback((q: string) => setQuery(q), []);
+  const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
+  const ids = [...selected];
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const toggleAll = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allSelected) selectable.forEach((r) => next.delete(r.id));
+      else selectable.forEach((r) => next.add(r.id));
+      return next;
+    });
+  const sortBy = (col: SortCol) =>
+    setSort((s) => (s.col === col ? { col, desc: !s.desc } : { col, desc: col === 'modified' || col === 'created' || col === 'size' || col === 'messages' }));
+
+  const rowAction = (action: RowAction, row: Row) => {
+    switch (action) {
+      case 'open':
+        api.Open(row.id).catch((e) => onError(errText(e)));
+        break;
+      case 'reveal':
+        api.Reveal(row.id).catch((e) => onError(errText(e)));
+        break;
+      default:
+        onAction({ kind: action, ids: [row.id] });
+    }
+  };
+
+  return (
+    <div className="win">
+      <Toolbar
+        query={query}
+        onQuery={onQuery}
+        filter={filter}
+        onFilter={setFilter}
+        counts={counts}
+        onRefresh={onRefresh}
+        onSettings={() => onAction({ kind: 'settings' })}
+      />
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th className="chk">
+                <input type="checkbox" aria-label={t('table.selectAll')} checked={allSelected} onChange={toggleAll} />
+              </th>
+              {COLUMNS.map(({ col, key }) => (
+                <th
+                  key={col}
+                  className={sort.col === col ? 'sorted' : undefined}
+                  aria-sort={sort.col === col ? (sort.desc ? 'descending' : 'ascending') : 'none'}
+                  onClick={() => sortBy(col)}
+                >
+                  {t(key)}
+                  {sort.col === col ? (sort.desc ? ' ▼' : ' ▲') : ''}
+                </th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => {
+              const name = r.name || r.firstPrompt;
+              return (
+                <tr
+                  key={r.id}
+                  className={selected.has(r.id) ? 'sel' : undefined}
+                  onDoubleClick={() => onAction({ kind: 'details', id: r.id })}
+                >
+                  <td className="chk">
+                    <input
+                      type="checkbox"
+                      aria-label={t('table.select', { name: displayName(r) || r.short })}
+                      disabled={!r.recognized}
+                      checked={selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                    />
+                  </td>
+                  <td className="mono">{r.short}</td>
+                  <td className={r.name ? undefined : 'dim'}>
+                    {r.running && <span className="run" title={t('table.running')} />}
+                    {r.name ? r.name : name ? `${t('table.noName')} «${name}»` : t('table.noName')}
+                  </td>
+                  <td className={`path mono${r.rootMissing ? ' miss' : ''}`} title={r.root}>
+                    {r.rootMissing && <span title={t('table.rootMissing')}>⚠ </span>}
+                    {shortPath(r.root, home)}
+                  </td>
+                  <td>{r.model}</td>
+                  <td>{formatDate(r.created)}</td>
+                  <td>{formatDate(r.modified)}</td>
+                  <td className={r.rootMissing ? 'dim' : undefined}>{r.rootMissing ? '?' : r.git ? '✓' : '—'}</td>
+                  <td>{formatSize(r.size)}</td>
+                  <td>{r.messages}</td>
+                  <td className="act">
+                    <RowMenu row={r} platform={platform} onAction={rowAction} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {visible.length === 0 && <div className="empty">{t('table.empty')}</div>}
+      </div>
+      <Footer
+        count={visible.length}
+        bytes={visible.reduce((n, r) => n + r.size, 0)}
+        selected={selected.size}
+        onDelete={() => onAction({ kind: 'delete', ids })}
+        onDeleteData={() => onAction({ kind: 'deleteData', ids })}
+        onMove={() => onAction({ kind: 'move', ids })}
+      />
+    </div>
+  );
+}
