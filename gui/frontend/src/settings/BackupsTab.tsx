@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useState } from 'react';
+import * as api from '../api';
+import { useT } from '../i18n';
+import { formatDate } from '../table/model';
+import { errText, type Applied } from '../dialogs/Dialog';
+import RestoreDialog from '../dialogs/RestoreDialog';
+
+interface Props {
+  home: string;
+  onRefresh: () => void;
+  onDone: (r: Applied) => void;
+}
+
+export default function BackupsTab({ home, onRefresh, onDone }: Props) {
+  const t = useT();
+  const [list, setList] = useState<api.uiapi.BackupDTO[] | null>(null);
+  const [error, setError] = useState('');
+  const [plan, setPlan] = useState<{ id: string; plan: api.uiapi.PlanDTO | null; error: string } | null>(null);
+
+  const load = useCallback(
+    () =>
+      api.Backups().then(
+        (b) => {
+          setList(b ?? []);
+          setError('');
+        },
+        (e) => setError(errText(e)),
+      ),
+    [],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const restore = (id: string) =>
+    api.PlanRestore(id).then(
+      (p) => setPlan({ id, plan: p, error: '' }),
+      (e) => setPlan({ id, plan: null, error: errText(e) }),
+    );
+
+  return (
+    <div>
+      {error && <div className="err" role="alert">{error}</div>}
+      {list && list.length === 0 && <div className="sub">{t('backups.empty')}</div>}
+      {list && list.length > 0 && (
+        <table className="backups">
+          <thead>
+            <tr>
+              <th>{t('backups.id')}</th>
+              <th>{t('backups.op')}</th>
+              <th>{t('backups.date')}</th>
+              <th>{t('backups.sessions')}</th>
+              <th>{t('backups.status')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((b) => (
+              <tr key={b.id} className={b.restored ? 'restored' : undefined}>
+                <td className="mono">{b.id}</td>
+                <td>{t(`backups.op.${b.op}`)}</td>
+                <td>{formatDate(b.created)}</td>
+                <td>{b.sessions}</td>
+                <td>{b.restored ? t('backups.restored') : t('backups.available')}</td>
+                <td>
+                  <button className="b" disabled={b.restored} onClick={() => restore(b.id)}>
+                    {t('backups.restore')}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {plan && (
+        <RestoreDialog
+          backupId={plan.id}
+          plan={plan.plan}
+          planError={plan.error}
+          home={home}
+          onCancel={() => setPlan(null)}
+          onRefresh={() => {
+            onRefresh();
+            load();
+          }}
+          onDone={(r) => {
+            setPlan(null);
+            load();
+            onDone(r);
+          }}
+        />
+      )}
+    </div>
+  );
+}

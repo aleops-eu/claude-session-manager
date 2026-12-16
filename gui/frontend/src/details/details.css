@@ -1,0 +1,5 @@
+.dlg dl.details { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; margin: 6px 0; }
+.dlg dl.details dt { color: #777; }
+.dlg dl.details dd { margin: 0; word-break: break-all; }
+.dlg dl.details dd.prompt { white-space: pre-wrap; max-height: 120px; overflow: auto; word-break: normal; }
+.dlg .b.small { padding: 1px 8px; font-size: 11px; }

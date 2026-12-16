@@ -35,6 +35,9 @@ interface Props {
   fromRoot?: string;
   /** Position in a sequence, e.g. "2/3". */
   progress?: string;
+  /** Overrides for reuse by restore. */
+  title?: string;
+  confirmLabel?: string;
   onSkip?: () => void;
   onCancel: () => void;
   onDone: (r: Applied) => void;
@@ -51,6 +54,8 @@ export default function AffectedDialog({
   fromRoot,
   replan,
   progress,
+  title: titleOverride,
+  confirmLabel,
   onSkip,
   onCancel,
   onDone,
@@ -151,7 +156,7 @@ export default function AffectedDialog({
   };
 
   const rootShort = shortPath(fromRoot ?? plan?.root ?? '', home);
-  const title = isMove ? t('move.title') : t('deleteData.title');
+  const title = titleOverride ?? (isMove ? t('move.title') : t('deleteData.title'));
   const others = affected.filter((a) => !a.locked).length;
 
   return (
@@ -173,7 +178,7 @@ export default function AffectedDialog({
             {t('dlg.selectAll')}
           </button>
           <button className={`b ${isMove ? 'pri' : 'red'}`} disabled={!ok || busy} onClick={confirm}>
-            {isMove ? t('move.confirm') : tp('deleteData.confirm', affected.length)}
+            {confirmLabel ?? (isMove ? t('move.confirm') : tp('deleteData.confirm', affected.length))}
           </button>
         </>
       }

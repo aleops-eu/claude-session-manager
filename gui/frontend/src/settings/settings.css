@@ -1,0 +1,14 @@
+.dlg.settings { width: min(640px, 96vw); }
+.dlg .tabs { display: flex; gap: 4px; border-bottom: 1px solid #0002; margin-bottom: 8px; }
+.dlg .tabs button { border: 0; background: none; padding: 5px 10px; font: inherit; color: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+.dlg .tabs button[aria-selected='true'] { border-bottom-color: #d97757; font-weight: 600; }
+.dlg .field { margin: 10px 0; }
+.dlg .field label.lbl { display: block; font-weight: 600; margin-bottom: 2px; }
+.dlg .field .inline { display: flex; gap: 6px; align-items: center; }
+.dlg .field input[type='text'], .dlg .field input[type='number'], .dlg .field select { padding: 4px 8px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
+.dlg .field input.wide { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+.dlg .err { color: #8a2a1e; margin-top: 3px; }
+.dlg table.backups { width: 100%; border-collapse: collapse; }
+.dlg table.backups th { text-align: left; font-size: 10px; color: #777; text-transform: uppercase; padding: 3px 6px; }
+.dlg table.backups td { padding: 4px 6px; border-top: 1px solid #0001; }
+.dlg table.backups tr.restored { color: #999; }

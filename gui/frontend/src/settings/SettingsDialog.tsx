@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { useT } from '../i18n';
+import Dialog, { type Applied } from '../dialogs/Dialog';
+import AppTab from './AppTab';
+import BackupsTab from './BackupsTab';
+import ClaudeTab from './ClaudeTab';
+import './settings.css';
+
+type Tab = 'claude' | 'app' | 'backups';
+
+interface Props {
+  home: string;
+  onClose: () => void;
+  onRefresh: () => void;
+  onDone: (r: Applied) => void;
+}
+
+export default function SettingsDialog({ home, onClose, onRefresh, onDone }: Props) {
+  const t = useT();
+  const [tab, setTab] = useState<Tab>('claude');
+  const tabs: Tab[] = ['claude', 'app', 'backups'];
+  return (
+    <Dialog
+      title={t('settings.title')}
+      className="settings"
+      onCancel={onClose}
+      buttons={
+        <button className="b pri" onClick={onClose}>
+          {t('details.close')}
+        </button>
+      }
+    >
+      <div className="tabs" role="tablist">
+        {tabs.map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+            {t(`settings.tab.${k}`)}
+          </button>
+        ))}
+      </div>
+      {tab === 'claude' && <ClaudeTab />}
+      {tab === 'app' && <AppTab onClaudeDirChanged={onRefresh} />}
+      {tab === 'backups' && <BackupsTab home={home} onRefresh={onRefresh} onDone={onDone} />}
+    </Dialog>
+  );
+}

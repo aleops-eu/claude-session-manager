@@ -7,6 +7,8 @@ import type { Applied } from './dialogs/Dialog';
 import { DeleteDataDialog, MoveDialog, MoveIntoDialog } from './dialogs/MoveDialogs';
 import RenameDialog from './dialogs/RenameDialog';
 import ResultToast from './dialogs/ResultToast';
+import DetailsDialog from './details/DetailsDialog';
+import SettingsDialog from './settings/SettingsDialog';
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -18,7 +20,6 @@ export default function App() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [done, setDone] = useState<Applied | null>(null);
-  // Details and settings (Task 9) plug in here.
   const [openDialog, setOpenDialog] = useState<TableAction | null>(null);
 
   const load = useCallback(() => {
@@ -97,6 +98,20 @@ export default function App() {
       case 'move':
         if (a.bulk) return <MoveIntoDialog ids={a.ids} {...common} />;
         return <MoveDialog id={a.ids[0]} currentRoot={row(a.ids[0])?.root ?? ''} {...common} />;
+      case 'details':
+        return <DetailsDialog id={a.id} home={result?.home ?? ''} onClose={close} onError={setToast} />;
+      case 'settings':
+        return (
+          <SettingsDialog
+            home={result?.home ?? ''}
+            onClose={close}
+            onRefresh={load}
+            onDone={(r) => {
+              setDone(r);
+              load();
+            }}
+          />
+        );
       default:
         return null;
     }

@@ -14,10 +14,11 @@ interface Props {
   onCancel: () => void;
   /** While busy, Escape does not cancel. */
   busy?: boolean;
+  className?: string;
 }
 
 /** Modal shell: backdrop, title, body and a button bar. Escape cancels. */
-export default function Dialog({ title, children, buttons, onCancel, busy = false }: Props) {
+export default function Dialog({ title, children, buttons, onCancel, busy = false, className = '' }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onCancel();
@@ -27,7 +28,7 @@ export default function Dialog({ title, children, buttons, onCancel, busy = fals
   }, [onCancel, busy]);
   return (
     <div className="dlg-backdrop">
-      <div className="dlg" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`dlg ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}>
         <h4>{title}</h4>
         <div className="body">{children}</div>
         <div className="btns">{buttons}</div>
