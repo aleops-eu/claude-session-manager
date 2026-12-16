@@ -52,8 +52,8 @@ func New(toolDir string, run func(launch.Command) error) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if days := tc.EffectiveBackupDays(); days > 0 {
-		_ = backup.Prune(toolDir, time.Duration(days)*24*time.Hour)
+	if tcErr == nil { // unknown retention (corrupt settings): never prune
+		_ = backup.Prune(toolDir, tc.EffectiveBackupDays())
 	}
 	svc := &Service{
 		toolDir: toolDir, cfg: cfg, tool: tc, run: run,

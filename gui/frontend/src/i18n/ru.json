@@ -150,7 +150,7 @@
   "restore.title": "Восстановление из бэкапа",
   "restore.deleteDataWarning": "Папка проекта перемещена в Корзину. Сначала верните её из Корзины; здесь восстанавливаются только записи сессий.",
   "settings.backupDays": "Хранить бэкапы, дней",
-  "settings.backupDays.hint": "0 — хранить всегда. Старые бэкапы автоматически перемещаются в Корзину.",
+  "settings.backupDays.hint": "Более старые бэкапы удаляются безвозвратно при запуске.",
   "settings.backupDays.summary_one": "{count} бэкап, {size}",
   "settings.backupDays.summary_few": "{count} бэкапа, {size}",
   "settings.backupDays.summary_many": "{count} бэкапов, {size}",

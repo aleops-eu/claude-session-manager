@@ -22,20 +22,27 @@ type Config struct {
 	BackupDays *int `json:"backupDays,omitempty"`
 }
 
-const defaultBackupDays = 30
+const (
+	defaultBackupDays = 30
+	maxBackupDays     = 36500
+)
 
 // EffectiveBackupDays returns the retention in days (0 = keep forever).
 func (c Config) EffectiveBackupDays() int {
 	if c.BackupDays == nil || *c.BackupDays < 0 {
 		return defaultBackupDays
 	}
+	if *c.BackupDays > maxBackupDays {
+		// An out-of-range hand-edited value must never delete anything.
+		return 0
+	}
 	return *c.BackupDays
 }
 
-// ValidateBackupDays rejects negative retention values.
+// ValidateBackupDays rejects retention values outside 0-36500 days.
 func ValidateBackupDays(n int) error {
-	if n < 0 {
-		return fmt.Errorf("backup retention must not be negative: %d", n)
+	if n < 0 || n > maxBackupDays {
+		return fmt.Errorf("backup retention must be 0-%d days: %d", maxBackupDays, n)
 	}
 	return nil
 }

@@ -28,7 +28,7 @@ func (a *app) backupsRmCmd() *cobra.Command {
 			if all == (len(args) > 0) {
 				return errors.New("usage: csm backups rm <backup-id>... | csm backups rm --all")
 			}
-			ids := args
+			ids := slices.Clone(args)
 			if all {
 				ms, err := backup.List(a.toolDir)
 				if err != nil {
@@ -54,6 +54,8 @@ func (a *app) backupsRmCmd() *cobra.Command {
 					return nil
 				}
 			}
+			slices.Sort(ids)
+			ids = slices.Compact(ids)
 			var total int64
 			for _, id := range ids {
 				n, err := backup.Size(a.toolDir, id)

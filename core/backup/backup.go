@@ -232,9 +232,12 @@ func List(toolDir string) ([]Manifest, error) {
 	return out, nil
 }
 
-// Prune removes backups whose valid manifest is older than maxAge. Dirs with a
-// missing or corrupt manifest are left untouched.
-func Prune(toolDir string, maxAge time.Duration) error {
+// Prune removes backups whose valid manifest is older than days days; days <= 0
+// keeps everything. Dirs with a missing or corrupt manifest are left untouched.
+func Prune(toolDir string, days int) error {
+	if days <= 0 {
+		return nil
+	}
 	ents, err := os.ReadDir(backupsDir(toolDir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -242,7 +245,7 @@ func Prune(toolDir string, maxAge time.Duration) error {
 	if err != nil {
 		return err
 	}
-	cutoff := time.Now().Add(-maxAge)
+	cutoff := time.Now().AddDate(0, 0, -days)
 	var firstErr error
 	for _, e := range ents {
 		if !e.IsDir() {

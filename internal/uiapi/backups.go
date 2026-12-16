@@ -85,7 +85,9 @@ func (s *Service) DeleteBackups(ids []string) (DeleteBackupsResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	deleted, err := backup.Delete(s.toolDir, ids, s.moveBackup)
-	s.plans.clear()
+	if len(deleted) > 0 {
+		s.plans.clear()
+	}
 	res := DeleteBackupsResult{Deleted: deleted}
 	if res.Deleted == nil {
 		res.Deleted = []string{}

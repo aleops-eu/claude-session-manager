@@ -80,3 +80,16 @@ func TestEffectiveBackupDays_NegativeClamped(t *testing.T) {
 		t.Fatalf("got %d", got)
 	}
 }
+
+func TestBackupDays_UpperBound(t *testing.T) {
+	if ValidateBackupDays(36501) == nil || !strings.Contains(ValidateBackupDays(36501).Error(), "0-36500") && !strings.Contains(ValidateBackupDays(36501).Error(), "0–36500") {
+		t.Error("36501 must be rejected mentioning 0-36500")
+	}
+	if ValidateBackupDays(36500) != nil {
+		t.Error("36500 is valid")
+	}
+	n := 999999
+	if got := (Config{BackupDays: &n}).EffectiveBackupDays(); got != 0 {
+		t.Fatalf("got %d", got)
+	}
+}

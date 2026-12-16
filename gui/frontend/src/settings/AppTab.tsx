@@ -27,6 +27,10 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
   // The days value last sent (or saved), so Enter followed by blur saves once.
   const sentDays = useRef<string | null>(null);
 
+  // The latest config, updated before each SetToolConfig await so a save that
+  // starts while another is in flight is built on top of it, not a stale copy.
+  const latest = useRef<Config | null>(null);
+
   // Saved on unmount too, so closing the dialog does not lose an edited command or day count.
   const pending = useRef<{ cfg: Config; terminal: string; custom: boolean; days: string } | null>(null);
   useEffect(() => {
@@ -36,7 +40,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
     () => () => {
       const p = pending.current;
       if (!p) return;
-      const next = { ...p.cfg } as Config;
+      const next = { ...(latest.current ?? p.cfg) } as Config;
       let changed = false;
       if (p.custom && p.terminal !== p.cfg.terminal) {
         next.terminal = p.terminal;
@@ -55,6 +59,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
   useEffect(() => {
     api.GetToolConfig().then(
       (c) => {
+        latest.current = c;
         setCfg(c);
         setTerminal(c.terminal);
         setCustom(c.terminal !== '');
@@ -71,13 +76,19 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
 
   if (!cfg) return error ? <div className="err" role="alert">{error}</div> : <div className="sub">{t('app.loading')}</div>;
 
-  const save = async (next: Config): Promise<boolean> => {
+  const save = async (patch: Partial<Config>): Promise<boolean> => {
+    const prev = latest.current ?? cfg;
+    const next = { ...prev, ...patch } as Config;
+    latest.current = next;
     try {
       await api.SetToolConfig(next);
-      setCfg(next);
+      setCfg(latest.current);
       setError('');
       return true;
     } catch (e) {
+      // Roll back only our own change, keeping any save that started after it.
+      if (latest.current === next) latest.current = prev;
+      else if (latest.current) latest.current = { ...latest.current, ...Object.fromEntries(Object.keys(patch).map((k) => [k, (prev as any)[k]])) } as Config;
       setError(errText(e));
       return false;
     }
@@ -93,17 +104,17 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
     if (d === sentDays.current) return;
     sentDays.current = d;
     // Range validation (negative values) is done by the backend; its message is shown.
-    if (!(await save({ ...cfg, backupDays: Number(d) } as Config))) {
+    if (!(await save({ backupDays: Number(d) }))) {
       sentDays.current = null;
       setDays(saved);
     }
   };
 
   const onLanguage = async (lang: string) => {
-    if (await save({ ...cfg, language: lang } as Config)) setLanguage(lang === 'ru' || lang === 'en' ? lang : '');
+    if (await save({ language: lang })) setLanguage(lang === 'ru' || lang === 'en' ? lang : '');
   };
   const setDir = async (dir: string) => {
-    if (await save({ ...cfg, claudeDir: dir } as Config)) onClaudeDirChanged();
+    if (await save({ claudeDir: dir })) onClaudeDirChanged();
   };
   const pickDir = async () => {
     try {
@@ -152,7 +163,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
               onChange={() => {
                 setCustom(false);
                 setTerminal('');
-                if (cfg.terminal !== '') save({ ...cfg, terminal: '' } as Config);
+                if (cfg.terminal !== '') save({ terminal: '' });
               }}
             />{' '}
             {t('settings.terminal.default')}
@@ -169,8 +180,8 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
               aria-label={t('settings.terminal.custom')}
               value={terminal}
               onChange={(e) => setTerminal(e.target.value)}
-              onBlur={() => terminal !== cfg.terminal && save({ ...cfg, terminal } as Config)}
-              onKeyDown={(e) => e.key === 'Enter' && terminal !== cfg.terminal && save({ ...cfg, terminal } as Config)}
+              onBlur={() => terminal !== cfg.terminal && save({ terminal })}
+              onKeyDown={(e) => e.key === 'Enter' && terminal !== cfg.terminal && save({ terminal })}
             />
           </div>
         )}
@@ -185,6 +196,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
             id="f-backup-days"
             type="number"
             min={0}
+            max={36500}
             step={1}
             value={days}
             onChange={(e) => setDays(e.target.value)}

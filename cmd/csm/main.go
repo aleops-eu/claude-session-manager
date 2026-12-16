@@ -110,7 +110,7 @@ func (a *app) rootCmd() *cobra.Command {
 			a.cfg, a.toolDir = cfg, td
 			if tc, err := toolconfig.Load(td); err == nil {
 				if days := tc.EffectiveBackupDays(); days > 0 {
-					_ = backup.Prune(td, time.Duration(days)*24*time.Hour)
+					_ = backup.Prune(td, days)
 				}
 			}
 			return nil

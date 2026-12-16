@@ -60,6 +60,47 @@ func TestDeleteBackups_TrashesAndExpiresPlans(t *testing.T) {
 	}
 }
 
+func TestDeleteBackups_NothingDeletedKeepsPlans(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
+	bid := deleteOne(t, h, id)
+	rp, err := h.svc.PlanRestore(bid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.svc.moveBackup = func(string) error { t.Fatal("must not move"); return nil }
+	if res, _ := h.svc.DeleteBackups([]string{"../x"}); len(res.Deleted) != 0 {
+		t.Fatalf("res = %+v", res)
+	}
+	if r := h.svc.Apply(ApplyRequest{PlanID: rp.ID}); strings.Contains(r.Error, "plan expired") {
+		t.Fatalf("plan was cleared: %+v", r)
+	}
+}
+
+func TestNew_CorruptSettingsSkipsPrune(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
+	bid := deleteOne(t, h, id)
+	m, err := backup.Load(h.svc.toolDir, bid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Created = time.Now().Add(-400 * 24 * time.Hour)
+	if err := m.Save(h.svc.toolDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.svc.toolDir, "settings.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(h.svc.toolDir, func(launch.Command) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bs, _ := s.Backups(); len(bs) != 1 {
+		t.Fatalf("corrupt settings pruned: %+v", bs)
+	}
+}
+
 func TestDeleteBackups_RejectsBadID(t *testing.T) {
 	h := newHarness(t, nil)
 	h.svc.moveBackup = func(string) error { t.Fatal("must not move"); return nil }

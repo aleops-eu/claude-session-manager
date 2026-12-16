@@ -623,3 +623,13 @@ func TestBackupsRm_PartialFailureExitsNonZero(t *testing.T) {
 		t.Fatalf("code %d moved %v err %s", code, moved, errb.String())
 	}
 }
+
+func TestBackupsRm_DedupesIds(t *testing.T) {
+	e := newEnv(t)
+	e.mkBackup(t, "b1", time.Hour)
+	var moved []string
+	out, errb, code := e.runTrash(&moved, "backups", "rm", "b1", "b1", "-y")
+	if code != 0 || len(moved) != 1 || !strings.Contains(out, "Would move 1 backup") {
+		t.Fatalf("code %d moved %v out %q err %s", code, moved, out, errb)
+	}
+}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor , act } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -201,7 +201,24 @@ describe('AppTab backup retention', () => {
     ] as never);
     expect((await renderApp()).value).toBe('30');
     expect(await screen.findByText('2 backups, 3 KB')).toBeTruthy();
-    expect(screen.getByText(/0 — keep forever/)).toBeTruthy();
+    expect(screen.getByText('Older backups are deleted permanently at startup.')).toBeTruthy();
+  });
+
+  it('limits the input to 36500 days', async () => {
+    expect((await renderApp()).max).toBe('36500');
+  });
+
+  it('a language change during an in-flight days save keeps the new days', async () => {
+    let release: () => void = () => {};
+    vi.mocked(api.SetToolConfig).mockImplementationOnce(() => new Promise<void>((r) => { release = r; }) as never);
+    const input = await renderApp();
+    fireEvent.change(input, { target: { value: '9' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(api.SetToolConfig).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'en' } });
+    await waitFor(() => expect(api.SetToolConfig).toHaveBeenCalledTimes(2));
+    expect(api.SetToolConfig).toHaveBeenLastCalledWith({ ...cfg, backupDays: 9, language: 'en' });
+    await act(async () => release());
   });
 
   it('shows the stored value and saves a new one', async () => {

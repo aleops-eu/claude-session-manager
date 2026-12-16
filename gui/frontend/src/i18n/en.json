@@ -136,7 +136,7 @@
   "restore.title": "Restore from backup",
   "restore.deleteDataWarning": "The project folder was moved to the Trash. Put it back from the Trash first; only session records are restored here.",
   "settings.backupDays": "Keep backups, days",
-  "settings.backupDays.hint": "0 — keep forever. Older backups are moved to the Trash automatically.",
+  "settings.backupDays.hint": "Older backups are deleted permanently at startup.",
   "settings.backupDays.summary_one": "{count} backup, {size}",
   "settings.backupDays.summary_other": "{count} backups, {size}",
   "backups.size": "Size",

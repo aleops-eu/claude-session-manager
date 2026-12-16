@@ -29,6 +29,7 @@
   .dlg .warn { background: #4a2420; color: #f5b7ae; }
   .dlg .info { background: #1f2b3a; color: #c5d6ea; }
   .dlg .mono { color: #aaa; }
+  .dlg .warn .mono, .dlg .info .mono { color: inherit; }
   .dlg .sub { color: #aaa; }
   .dlg .list { border-color: #fff2; }
   .dlg .row { border-color: #fff1; }

@@ -99,7 +99,7 @@ func TestPrune(t *testing.T) {
 	os.MkdirAll(filepath.Join(tool, "backups", "nomanifest"), 0o755)
 	os.MkdirAll(filepath.Join(tool, "backups", "corrupt"), 0o755)
 	os.WriteFile(filepath.Join(tool, "backups", "corrupt", "manifest.json"), []byte("{"), 0o644)
-	if err := Prune(tool, 30*24*time.Hour); err != nil {
+	if err := Prune(tool, 30); err != nil {
 		t.Fatal(err)
 	}
 	exists := func(id string) bool { _, err := os.Stat(filepath.Join(tool, "backups", id)); return err == nil }
@@ -261,5 +261,22 @@ func TestList_SkipsIDMismatch(t *testing.T) {
 	l, _ := List(tool)
 	if len(l) != 1 || l[0].ID != "good" {
 		t.Fatalf("%v", l)
+	}
+}
+
+func TestPrune_HugeDaysKeepsEverything(t *testing.T) {
+	tool := t.TempDir()
+	m := &Manifest{ID: "old", Op: "delete", Created: time.Now().Add(-400 * 24 * time.Hour)}
+	os.MkdirAll(filepath.Join(tool, "backups", "old"), 0o755)
+	if err := m.Save(tool); err != nil {
+		t.Fatal(err)
+	}
+	for _, days := range []int{200000, 0, -5} {
+		if err := Prune(tool, days); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(tool, "backups", "old")); err != nil {
+			t.Fatalf("days=%d removed the backup", days)
+		}
 	}
 }
