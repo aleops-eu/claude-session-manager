@@ -1,0 +1,30 @@
+// Thin wrapper over the Wails-generated bindings. Components import only from
+// here so tests can replace the whole backend with vi.mock('./api').
+import { ChooseDirectory } from '../wailsjs/go/main/Dialogs';
+
+export {
+  Apply,
+  Backups,
+  CleanupPreview, // Wails drops the second Go return value: only the count arrives
+  Details,
+  GetClaudeSettings,
+  GetToolConfig,
+  List,
+  Open,
+  PlanDelete,
+  PlanDeleteWithData,
+  PlanMove,
+  PlanMoveInto,
+  PlanRename,
+  PlanRestore,
+  Reveal,
+  SetClaudeSetting,
+  SetToolConfig,
+} from '../wailsjs/go/uiapi/Service';
+
+export { uiapi, toolconfig } from '../wailsjs/go/models';
+
+/** Native folder picker; resolves to '' when the user cancels. */
+export function chooseDirectory(title: string): Promise<string> {
+  return ChooseDirectory(title);
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "csm",
+  "outputfilename": "csm",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "ALeOps"
+  },
+  "info": {
+    "companyName": "ALeOps",
+    "productName": "csm",
+    "productVersion": "0.2.0",
+    "comments": "Session manager for Claude Code"
+  }
+}

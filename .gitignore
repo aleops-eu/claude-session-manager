@@ -3,3 +3,9 @@
 bin/
 /cmd/csm/csm
 /dist/
+/gui/build/bin/
+/gui/frontend/dist/*
+!/gui/frontend/dist/.gitkeep
+/gui/frontend/node_modules/
+/gui/frontend/package.json.md5
+/gui/frontend/*.tsbuildinfo

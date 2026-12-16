@@ -1,0 +1,5 @@
+{
+  "app.title": "csm — sessions for Claude Code",
+  "app.sessionCount": "{count} sessions",
+  "app.loading": "Loading…"
+}

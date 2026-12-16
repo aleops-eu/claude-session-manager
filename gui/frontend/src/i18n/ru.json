@@ -1,0 +1,5 @@
+{
+  "app.title": "csm — сессии для Claude Code",
+  "app.sessionCount": "Сессий: {count}",
+  "app.loading": "Загрузка…"
+}
