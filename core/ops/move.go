@@ -183,6 +183,15 @@ func planMove(env Env, s session.Session, newRoot string, selected map[string]bo
 			p.Blockers = append(p.Blockers, Blocker{a.Session.ID, "unrecognised transcript format"})
 		}
 	}
+	for _, a := range p.Affected {
+		// Folders are matched by on-disk identity, but the rewriters match
+		// the recorded spelling of the root exactly.
+		if paths.IsUnderFS(a.Session.Root, s.Root) && !paths.IsUnder(a.Session.Root, s.Root) {
+			p.Blockers = append(p.Blockers, Blocker{a.Session.ID, fmt.Sprintf(
+				"session %s records the folder as %s; csm can only move sessions recorded under %s",
+				short(a.Session.ID), a.Session.Root, s.Root)})
+		}
+	}
 	_, bs := projectMoves(env, p)
 	p.Blockers = append(p.Blockers, bs...)
 	if needsWorktreeRepair(s.Root) {

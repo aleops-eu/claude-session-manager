@@ -91,6 +91,9 @@ func TestMoveInto_SymlinkedNestedCollapsed(t *testing.T) {
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("err=%v plans=%d", err, len(plans))
 	}
+	if len(plans[0].Blockers) == 0 {
+		t.Error("plan must be blocked: the nested session is recorded under another spelling of the root")
+	}
 }
 
 func TestMoveInto_CaseVariantSameRootCollapsed(t *testing.T) {
@@ -102,5 +105,59 @@ func TestMoveInto_CaseVariantSameRootCollapsed(t *testing.T) {
 	plans, err := PlanMoveInto(env, []string{a, b}, destDir(t))
 	if err != nil || len(plans) != 1 {
 		t.Fatalf("err=%v plans=%d", err, len(plans))
+	}
+	if len(plans[0].Blockers) == 0 {
+		t.Error("plan must be blocked: the nested session is recorded under another spelling of the root")
+	}
+}
+
+func blockersFor(t *testing.T, bs []Blocker, id string) []Blocker {
+	t.Helper()
+	var out []Blocker
+	for _, b := range bs {
+		if b.SessionID == id {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func TestMove_BlocksSymlinkVariantNested(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	nested(t, root, "admin")
+	a := f.AddSession(root, testfix.SessionOpts{})
+	b := f.AddSession(filepath.Join(symlinkTo(t, root), "admin"), testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, err := PlanMove(env, a, filepath.Join(destDir(t), "acme"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Blockers) != 1 {
+		t.Fatalf("blockers = %+v", p.Blockers)
+	}
+	bs := blockersFor(t, p.Blockers, b)
+	if len(bs) != 1 || !strings.Contains(bs[0].Reason, "records the folder as") {
+		t.Fatalf("blockers = %+v", p.Blockers)
+	}
+}
+
+func TestMove_BlocksCaseVariantNested(t *testing.T) {
+	f := testfix.New(t)
+	root := f.ProjectRoot("acme")
+	nested(t, root, "admin")
+	a := f.AddSession(root, testfix.SessionOpts{})
+	b := f.AddSession(filepath.Join(caseVariant(t, root), "admin"), testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, err := PlanMove(env, a, filepath.Join(destDir(t), "acme"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Blockers) != 1 {
+		t.Fatalf("blockers = %+v", p.Blockers)
+	}
+	bs := blockersFor(t, p.Blockers, b)
+	if len(bs) != 1 || !strings.Contains(bs[0].Reason, "records the folder as") {
+		t.Fatalf("blockers = %+v", p.Blockers)
 	}
 }
