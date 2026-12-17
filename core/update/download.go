@@ -27,21 +27,36 @@ var allowedHosts = map[string]bool{
 // DefaultAllow permits only GitHub's release hosts.
 func DefaultAllow(host string) bool { return allowedHosts[strings.ToLower(host)] }
 
-// NewClient returns a client whose redirects must stay on allowed HTTPS hosts.
+// NewClient returns a client that only talks HTTPS to allowed hosts, on every
+// request including the first hop and redirects.
 func NewClient(allow func(host string) bool) *http.Client {
+	return newClient(allow, http.DefaultTransport)
+}
+
+type guardTransport struct {
+	allow func(string) bool
+	base  http.RoundTripper
+}
+
+func (g guardTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != "https" {
+		return nil, fmt.Errorf("refusing non-https request")
+	}
+	if !g.allow(req.URL.Host) && !g.allow(req.URL.Hostname()) {
+		return nil, fmt.Errorf("refusing disallowed host %s", req.URL.Host)
+	}
+	return g.base.RoundTrip(req)
+}
+
+func newClient(allow func(host string) bool, base http.RoundTripper) *http.Client {
 	return &http.Client{
-		Timeout: 10 * time.Minute,
+		Timeout:   10 * time.Minute,
+		Transport: guardTransport{allow: allow, base: base},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("too many redirects")
 			}
-			if req.URL.Scheme != "https" {
-				return fmt.Errorf("redirect to non-https URL refused")
-			}
-			if !allow(req.URL.Host) && !allow(req.URL.Hostname()) {
-				return fmt.Errorf("redirect to disallowed host %s", req.URL.Host)
-			}
-			return nil
+			return nil // the transport guard vets every hop
 		},
 	}
 }

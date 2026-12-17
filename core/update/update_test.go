@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -102,6 +103,9 @@ func TestDownloadTo(t *testing.T) {
 	h := sha256.Sum256(body)
 	want := hex.EncodeToString(h[:])
 	var other *httptest.Server
+	var otherHits, plainHits atomic.Int32
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { plainHits.Add(1) }))
+	defer plain.Close()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/f":
@@ -109,11 +113,11 @@ func TestDownloadTo(t *testing.T) {
 		case "/redir":
 			http.Redirect(w, r, other.URL+"/f", http.StatusFound)
 		case "/plain":
-			http.Redirect(w, r, "http://127.0.0.1:1/f", http.StatusFound)
+			http.Redirect(w, r, plain.URL+"/f", http.StatusFound)
 		}
 	}))
 	defer srv.Close()
-	other = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(body) }))
+	other = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { otherHits.Add(1); w.Write(body) }))
 	defer other.Close()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -147,18 +151,28 @@ func TestDownloadTo(t *testing.T) {
 
 	// redirect to disallowed host
 	srvHost := strings.TrimPrefix(srv.URL, "https://")
-	rc := NewClient(func(h string) bool { return h == srvHost })
-	rc.Transport = c.Transport
+	rc := newClient(func(h string) bool { return h == srvHost }, c.Transport)
 	if err := DownloadTo(ctx, rc, srv.URL+"/redir", dst, 1<<20, want); err == nil {
 		t.Fatal("disallowed redirect followed")
 	}
 	gone("redir")
-	ac := NewClient(allowAll)
-	ac.Transport = c.Transport
+	// disallowed first hop: never contacted
+	if err := DownloadTo(ctx, rc, other.URL+"/f", dst, 1<<20, want); err == nil {
+		t.Fatal("disallowed first hop accepted")
+	}
+	gone("first")
+	if otherHits.Load() != 0 {
+		t.Fatalf("disallowed server contacted %d times", otherHits.Load())
+	}
+	// plain-http redirect target must never be contacted
+	ac := newClient(allowAll, c.Transport)
 	if err := DownloadTo(ctx, ac, srv.URL+"/plain", dst, 1<<20, want); err == nil {
 		t.Fatal("http redirect followed")
 	}
 	gone("plain")
+	if plainHits.Load() != 0 {
+		t.Fatal("plain http server contacted")
+	}
 	if err := DownloadTo(ctx, ac, srv.URL+"/redir", dst, 1<<20, want); err != nil {
 		t.Fatalf("allowed redirect: %v", err)
 	}
