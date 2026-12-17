@@ -47,3 +47,6 @@ func Newer(latest, current string) bool {
 	}
 	return c.pre && !l.pre
 }
+
+// CanCheck reports whether v is a real release version (not dev or empty).
+func CanCheck(v string) bool { _, ok := parseVersion(v); return ok }
