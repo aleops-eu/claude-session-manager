@@ -33,7 +33,7 @@ cp "$wails_json" "$work/wails.json.orig"
 trap 'cp "$work/wails.json.orig" "$wails_json"; rm -rf "$work"' EXIT
 bash "$root/scripts/gui-set-version.sh" "$version"
 
-(cd "$root/gui" && "$wails" build -clean -tags webkit2_41 -platform "linux/$arch")
+(cd "$root/gui" && "$wails" build -clean -tags webkit2_41 -platform "linux/$arch" -ldflags "-X main.version=${version#v}")
 # wails build -clean removes the tracked placeholder that keeps dist/ in git.
 touch "$root/gui/frontend/dist/.gitkeep"
 bin="$root/gui/build/bin/csm"

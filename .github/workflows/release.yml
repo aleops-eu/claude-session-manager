@@ -125,7 +125,7 @@ jobs:
           command -v makensis >/dev/null || { echo "::error::makensis not found, NSIS install failed"; exit 1; }
           bash scripts/gui-set-version.sh "$version"
           wails="$(bash scripts/install-wails.sh | tail -n1)"
-          (cd gui && "$wails" build -clean -platform "windows/$ARCH" -nsis)
+          (cd gui && "$wails" build -clean -platform "windows/$ARCH" -nsis -ldflags "-X main.version=$version")
           installer="gui/build/bin/csm-$ARCH-installer.exe"
           [ -f "$installer" ] || { echo "::error::$installer was not produced"; exit 1; }
           out="${RUNNER_TEMP//\\//}/out"

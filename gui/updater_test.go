@@ -1,0 +1,197 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alexleyn/csm/core/toolconfig"
+	"github.com/alexleyn/csm/core/update"
+)
+
+type fakeLatest struct {
+	calls int
+	rel   update.Release
+	err   error
+}
+
+func (f *fakeLatest) get(context.Context) (update.Release, error) {
+	f.calls++
+	return f.rel, f.err
+}
+
+var testNow = time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+
+func newTestUpdater(t *testing.T, ver string) (*Updater, *fakeLatest, string) {
+	t.Helper()
+	dir := t.TempDir()
+	f := &fakeLatest{rel: update.Release{Version: "0.3.1", PageURL: "https://github.com/aleops-eu/claude-session-manager/releases/tag/v0.3.1"}}
+	u := newUpdater(dir, ver)
+	u.latest = f.get
+	u.now = func() time.Time { return testNow }
+	u.target = func() update.GUITarget { return update.GUITarget{Kind: update.GUIManual} }
+	return u, f, dir
+}
+
+func TestCheckSettingOffNoRequest(t *testing.T) {
+	u, f, dir := newTestUpdater(t, "0.3.0")
+	off := false
+	if err := toolconfig.Save(dir, toolconfig.Config{AutoUpdateCheck: &off}); err != nil {
+		t.Fatal(err)
+	}
+	info := u.Check(false)
+	if f.calls != 0 || info.Available {
+		t.Fatalf("calls=%d info=%+v", f.calls, info)
+	}
+}
+
+func TestCheckNotDueNoRequest(t *testing.T) {
+	u, f, dir := newTestUpdater(t, "0.3.0")
+	update.SaveState(dir, update.State{LastCheck: testNow.Add(-time.Hour), Latest: "0.3.1"})
+	info := u.Check(false)
+	if f.calls != 0 || info.Available {
+		t.Fatalf("calls=%d info=%+v", f.calls, info)
+	}
+}
+
+func TestCheckDueRequests(t *testing.T) {
+	u, f, _ := newTestUpdater(t, "0.3.0")
+	info := u.Check(false)
+	if f.calls != 1 || !info.Available {
+		t.Fatalf("calls=%d info=%+v", f.calls, info)
+	}
+}
+
+func TestCheckForce(t *testing.T) {
+	u, f, dir := newTestUpdater(t, "0.3.0")
+	update.SaveState(dir, update.State{LastCheck: testNow.Add(-time.Hour)})
+	info := u.Check(true)
+	if f.calls != 1 {
+		t.Fatalf("calls = %d, want 1", f.calls)
+	}
+	if !info.Available || info.Latest != "0.3.1" || info.Current != "0.3.0" || info.Skipped || info.Installable {
+		t.Fatalf("info = %+v", info)
+	}
+	if !strings.HasPrefix(info.PageURL, "https://github.com/") {
+		t.Fatalf("page = %q", info.PageURL)
+	}
+	st := update.LoadState(dir)
+	if !st.LastCheck.Equal(testNow) || st.Latest != "0.3.1" {
+		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestCheckUpToDate(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.1")
+	if info := u.Check(true); info.Available {
+		t.Fatalf("info = %+v", info)
+	}
+}
+
+func TestCheckSkipped(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	if err := u.Skip("0.3.1"); err != nil {
+		t.Fatal(err)
+	}
+	info := u.Check(true)
+	if !info.Available || !info.Skipped {
+		t.Fatalf("info = %+v", info)
+	}
+}
+
+func TestCheckDevVersion(t *testing.T) {
+	u, f, _ := newTestUpdater(t, "dev")
+	if info := u.Check(true); info.Available || f.calls != 0 {
+		t.Fatalf("calls=%d info=%+v", f.calls, info)
+	}
+}
+
+func TestCheckError(t *testing.T) {
+	u, f, _ := newTestUpdater(t, "0.3.0")
+	f.err = errors.New("offline")
+	info := u.Check(true)
+	if info.Available || info.Error == "" {
+		t.Fatalf("info = %+v", info)
+	}
+}
+
+func TestCheckInstallable(t *testing.T) {
+	u, f, _ := newTestUpdater(t, "0.3.0")
+	old := update.PublicKey
+	update.PublicKey = make([]byte, 32)
+	t.Cleanup(func() { update.PublicKey = old })
+	target := update.GUITarget{Kind: update.GUIAppImage, Path: "/x/csm.AppImage"}
+	u.target = func() update.GUITarget { return target }
+	u.goarch = "amd64"
+	f.rel.Assets = []update.Asset{
+		{Name: update.GUIAssetName("0.3.1", target, "amd64")},
+		{Name: "checksums-gui.txt"},
+		{Name: "checksums-gui.txt.sig"},
+	}
+	if info := u.Check(true); !info.Installable {
+		t.Fatalf("info = %+v", info)
+	}
+	f.rel.Assets = f.rel.Assets[:2]
+	if info := u.Check(true); info.Installable {
+		t.Fatalf("unsigned release is installable: %+v", info)
+	}
+}
+
+func TestInstallManualError(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	quit := false
+	u.quit = func() { quit = true }
+	u.install = func(context.Context, update.Release, update.GUITarget) (func() error, error) {
+		return nil, update.ErrNotInstallable
+	}
+	err := u.Install()
+	if err == nil || !strings.HasPrefix(err.Error(), "manual:") || quit {
+		t.Fatalf("err=%v quit=%v", err, quit)
+	}
+	u.install = func(context.Context, update.Release, update.GUITarget) (func() error, error) {
+		return nil, update.ErrNotWritable
+	}
+	if err := u.Install(); err == nil || !strings.HasPrefix(err.Error(), "manual:") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestInstallRelaunchesAndQuits(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	var order []string
+	u.quit = func() { order = append(order, "quit") }
+	u.install = func(_ context.Context, rel update.Release, _ update.GUITarget) (func() error, error) {
+		order = append(order, "install "+rel.Version)
+		return func() error { order = append(order, "relaunch"); return nil }, nil
+	}
+	if err := u.Install(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(order, ",") != "install 0.3.1,relaunch,quit" {
+		t.Fatalf("order = %v", order)
+	}
+}
+
+func TestOpenPageRejectsForeignURL(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	var opened []string
+	u.openURL = func(s string) { opened = append(opened, s) }
+	for _, bad := range []string{"https://evil.example/", "http://github.com/aleops-eu/claude-session-manager/x", "https://github.com/aleops-eu/claude-session-manager.evil/x"} {
+		if err := u.OpenPage(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	good := "https://github.com/aleops-eu/claude-session-manager/releases/tag/v0.3.1"
+	if err := u.OpenPage(good); err != nil || len(opened) != 1 || opened[0] != good {
+		t.Fatalf("err=%v opened=%v", err, opened)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	if u.Version() != "0.3.0" {
+		t.Fatal(u.Version())
+	}
+}

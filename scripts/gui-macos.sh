@@ -36,7 +36,7 @@ trap 'cp "$wails_json_backup" "$wails_json"; rm -f "$wails_json_backup"' EXIT
 bash "$root/scripts/gui-set-version.sh" "$version"
 
 cd "$root/gui"
-"$wails" build -clean -platform darwin/universal
+"$wails" build -clean -platform darwin/universal -ldflags "-X main.version=${version#v}"
 # wails build -clean removes the tracked placeholder that keeps dist/ in git.
 touch "$root/gui/frontend/dist/.gitkeep"
 

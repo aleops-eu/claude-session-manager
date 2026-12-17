@@ -85,6 +85,9 @@ ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
+   # A silent run is an in-app update: give the old app time to exit.
+   IfSilent 0 +2
+   Sleep 1500
 FunctionEnd
 
 Section
@@ -103,6 +106,10 @@ Section
     !insertmacro wails.associateCustomProtocols
 
     !insertmacro wails.writeUninstaller
+
+    # After a silent (in-app) update, start the new version.
+    IfSilent 0 +2
+    Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
 SectionEnd
 
 Section "uninstall"
