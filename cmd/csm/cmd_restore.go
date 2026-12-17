@@ -8,6 +8,8 @@ import (
 
 	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/ops"
+	"github.com/alexleyn/csm/core/paths"
+	"github.com/alexleyn/csm/core/toolconfig"
 )
 
 func (a *app) restoreCmd() *cobra.Command {
@@ -27,19 +29,45 @@ func (a *app) restoreCmd() *cobra.Command {
 					a.printf("No backups.\n")
 					return nil
 				}
+				folders := make([]string, len(ms))
+				anyForeign := false
+				for i, m := range ms {
+					if a.foreignBackup(m) {
+						folders[i] = tildePath(m.ConfigDir)
+						if name := a.backupProfile(m); name != "" {
+							folders[i] = name + " (" + folders[i] + ")"
+						}
+						anyForeign = true
+					}
+				}
 				tw := tabwriter.NewWriter(a.out, 0, 4, 2, ' ', 0)
-				fmt.Fprintln(tw, "ID\tOP\tCREATED\tSTATUS")
-				for _, m := range ms {
+				header := "ID\tOP\tCREATED\tSTATUS"
+				if anyForeign {
+					header += "\tFOLDER"
+				}
+				fmt.Fprintln(tw, header)
+				for i, m := range ms {
 					status := "available"
 					if m.RestoredAt != nil {
 						status = "restored " + fmtTime(*m.RestoredAt)
 					}
-					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", m.ID, m.Op, fmtTime(m.Created), status)
+					line := fmt.Sprintf("%s\t%s\t%s\t%s", m.ID, m.Op, fmtTime(m.Created), status)
+					if anyForeign {
+						line += "\t" + folders[i]
+					}
+					fmt.Fprintln(tw, line)
 				}
 				return tw.Flush()
 			}
 			if len(args) != 1 {
 				return fmt.Errorf("usage: csm restore --list | csm restore <backup-id>")
+			}
+			if m, err := backup.Load(a.toolDir, args[0]); err == nil && a.foreignBackup(*m) {
+				msg := fmt.Sprintf("backup %s belongs to %s", m.ID, m.ConfigDir)
+				if name := a.backupProfile(*m); name != "" {
+					msg += fmt.Sprintf(" (profile %q); rerun with --profile %s", name, name)
+				}
+				return &exitErr{code: exitBlocked, msg: msg}
 			}
 			env, err := a.loadEnv()
 			if err != nil {
@@ -73,4 +101,27 @@ func (a *app) restoreCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&o.yesAll, "yes-all-sessions", false, "also move back sessions started in the moved folder since")
 	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "print the plan and exit")
 	return cmd
+}
+
+// foreignBackup reports whether m was made in another Claude folder than the
+// one this run uses.
+func (a *app) foreignBackup(m backup.Manifest) bool {
+	return m.ConfigDir != "" && paths.SamePathKey(m.ConfigDir) != paths.SamePathKey(a.cfg.ConfigDir)
+}
+
+// backupProfile names the profile whose folder m was made in: a saved
+// profile, "default" for the default folder, "" when none matches.
+func (a *app) backupProfile(m backup.Manifest) string {
+	key := paths.SamePathKey(m.ConfigDir)
+	if tc, err := toolconfig.Load(a.toolDir); err == nil {
+		for _, p := range tc.Profiles {
+			if paths.SamePathKey(p.ClaudeDir) == key {
+				return p.Name
+			}
+		}
+	}
+	if def, err := paths.DetectWith(""); err == nil && paths.SamePathKey(def.ConfigDir) == key {
+		return "default"
+	}
+	return ""
 }

@@ -47,9 +47,10 @@ type app struct {
 	runClaude func(dir string, args, env []string) error
 	trash     func(path string) error // nil: the OS trash
 
-	reader  *bufio.Reader
-	yes     bool
-	profile string
+	reader     *bufio.Reader
+	yes        bool
+	profile    string
+	profileSet bool // --profile was given
 
 	cfg     paths.Config
 	toolDir string
@@ -106,13 +107,14 @@ func (a *app) rootCmd() *cobra.Command {
 			}
 			tc, tcErr := toolconfig.Load(td)
 			var cfg paths.Config
+			a.profileSet = cmd.Flags().Changed("profile")
 			switch {
-			case cmd.Flags().Changed("profile"):
+			case a.profileSet:
 				if tcErr != nil {
 					return tcErr
 				}
 				dir := ""
-				if a.profile != "default" {
+				if !strings.EqualFold(a.profile, "default") {
 					d, ok := tc.ProfileDir(a.profile)
 					if !ok {
 						return &exitErr{code: exitBlocked, msg: "unknown profile: " + a.profile}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/testfix"
 	"github.com/alexleyn/csm/internal/appname"
 )
@@ -127,5 +128,91 @@ func TestProfile_Rename(t *testing.T) {
 	}
 	if out, _, _ := e.run("profile", "list"); !strings.Contains(out, "job") {
 		t.Errorf("%q", out)
+	}
+}
+
+func TestProfile_DefaultAliasCaseInsensitive(t *testing.T) {
+	e := newEnv(t)
+	dir2 := fixture2(t)
+	e.run("profile", "add", "work", dir2)
+	e.run("profile", "use", "work")
+	for _, alias := range []string{"Default", "DEFAULT"} {
+		if out, se, code := e.run("--profile", alias, "list"); code != 0 || !strings.Contains(out, "Alpha work") {
+			t.Fatalf("--profile %s: %d %q %q", alias, code, out, se)
+		}
+	}
+	unsetEnv(t)
+	out, se, code := e.run("profile", "use", "DEFAULT")
+	if code != 0 || !strings.Contains(out, "Active profile: default") {
+		t.Fatalf("use DEFAULT: %d %q %q", code, out, se)
+	}
+	out, _, code = e.run("profile", "use", "WORK")
+	if code != 0 || !strings.Contains(out, "Active profile: work\n") {
+		t.Fatalf("use WORK should print the stored name: %d %q", code, out)
+	}
+}
+
+func TestProfile_ListNotesEnvOverride(t *testing.T) {
+	e := newEnv(t)
+	env := e.f.Config().ConfigDir
+	out, _, _ := e.run("profile", "list")
+	if !strings.Contains(out, "(CLAUDE_CONFIG_DIR is set: "+env+" is used in this shell)") {
+		t.Errorf("text: %q", out)
+	}
+	out, _, _ = e.run("profile", "list", "--json")
+	if !strings.Contains(out, `"envOverride": "`+env+`"`) {
+		t.Errorf("json: %q", out)
+	}
+	unsetEnv(t)
+	out, _, _ = e.run("profile", "list")
+	if strings.Contains(out, "CLAUDE_CONFIG_DIR") {
+		t.Errorf("no env: %q", out)
+	}
+	if out, _, _ = e.run("profile", "list", "--json"); strings.Contains(out, "envOverride") {
+		t.Errorf("no env json: %q", out)
+	}
+	// --profile wins over the env var: no note.
+	t.Setenv("CLAUDE_CONFIG_DIR", env)
+	if out, _, _ = e.run("--profile", "default", "profile", "list"); strings.Contains(out, "CLAUDE_CONFIG_DIR is set") {
+		t.Errorf("--profile: %q", out)
+	}
+}
+
+func TestRestore_ForeignFolder(t *testing.T) {
+	e := newEnv(t)
+	dir2 := fixture2(t)
+	e.run("profile", "add", "work", dir2)
+	td := e.toolDir(t)
+	mk := func(id, cfgDir string) {
+		m := &backup.Manifest{ID: id, Op: "delete", Created: time.Now(), ConfigDir: cfgDir}
+		if err := os.MkdirAll(filepath.Join(td, "backups", id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Save(td); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("20261217-000000-aaaa", dir2)
+	other := t.TempDir()
+	mk("20261217-000000-bbbb", other)
+
+	_, se, code := e.run("restore", "20261217-000000-aaaa", "-y")
+	want := `backup 20261217-000000-aaaa belongs to ` + dir2 + ` (profile "work"); rerun with --profile work`
+	if code != 2 || !strings.Contains(se, want) {
+		t.Fatalf("profile: %d %q", code, se)
+	}
+	_, se, code = e.run("restore", "20261217-000000-bbbb", "-y")
+	if code != 2 || !strings.Contains(se, "backup 20261217-000000-bbbb belongs to "+other+"\n") {
+		t.Fatalf("no profile: %d %q", code, se)
+	}
+	out, _, _ := e.run("restore", "--list")
+	if !strings.Contains(out, "FOLDER") || !strings.Contains(out, "work") || !strings.Contains(out, other) {
+		t.Fatalf("list: %q", out)
+	}
+	// From the right profile the check passes (the plan itself may then fail
+	// for this hand-made backup, but not with the folder message).
+	_, se, _ = e.run("--profile", "work", "restore", "20261217-000000-aaaa", "-y")
+	if strings.Contains(se, "belongs to") {
+		t.Fatalf("matching folder rejected: %q", se)
 	}
 }

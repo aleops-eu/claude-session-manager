@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -55,14 +57,20 @@ func (a *app) profileListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			envDir := ""
+			if !a.profileSet {
+				envDir = os.Getenv("CLAUDE_CONFIG_DIR")
+			}
 			if asJSON {
 				ps := tc.Profiles
 				if ps == nil {
 					ps = []toolconfig.Profile{}
 				}
-				b, err := json.MarshalIndent(map[string]any{
-					"active": tc.ActiveProfile, "profiles": ps, "defaultDir": def.ConfigDir,
-				}, "", "  ")
+				m := map[string]any{"active": tc.ActiveProfile, "profiles": ps, "defaultDir": def.ConfigDir}
+				if envDir != "" {
+					m["envOverride"] = envDir
+				}
+				b, err := json.MarshalIndent(m, "", "  ")
 				if err != nil {
 					return err
 				}
@@ -80,6 +88,9 @@ func (a *app) profileListCmd() *cobra.Command {
 			for _, p := range tc.Profiles {
 				a.printf("%s%s\t%s\n", mark(!activeDefault && p.Name == tc.ActiveProfile), p.Name, p.ClaudeDir)
 			}
+			if envDir != "" {
+				a.printf("(CLAUDE_CONFIG_DIR is set: %s is used in this shell)\n", envDir)
+			}
 			return nil
 		},
 	}
@@ -94,13 +105,22 @@ func (a *app) profileUseCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			name := args[0]
-			if name == "default" {
+			if strings.EqualFold(name, "default") {
 				name = ""
 			}
-			if err := a.mutateProfiles(func(c *toolconfig.Config) error { return c.UseProfile(name) }); err != nil {
+			stored := "default"
+			if err := a.mutateProfiles(func(c *toolconfig.Config) error {
+				if err := c.UseProfile(name); err != nil {
+					return err
+				}
+				if c.ActiveProfile != "" {
+					stored = c.ActiveProfile
+				}
+				return nil
+			}); err != nil {
 				return err
 			}
-			a.printf("Active profile: %s\n", args[0])
+			a.printf("Active profile: %s\n", stored)
 			return nil
 		},
 	}
