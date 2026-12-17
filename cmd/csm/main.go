@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/alexleyn/csm/core/paths"
 	"github.com/alexleyn/csm/core/session"
 	"github.com/alexleyn/csm/core/toolconfig"
+	"github.com/alexleyn/csm/core/update"
 	"github.com/alexleyn/csm/internal/appname"
 )
 
@@ -47,6 +49,12 @@ type app struct {
 	runClaude func(dir string, args, env []string) error
 	trash     func(path string) error // nil: the OS trash
 
+	httpClient    *http.Client           // nil: update.NewClient(update.DefaultAllow)
+	exePath       func() (string, error) // nil: the running binary
+	now           func() time.Time       // nil: time.Now
+	latestTimeout time.Duration          // 0: 30s; bounds only the release lookup
+	errIsTTY      func() bool            // nil: no passive update notice
+
 	reader     *bufio.Reader
 	yes        bool
 	profile    string
@@ -66,6 +74,10 @@ func main() {
 			return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 		},
 		runClaude: execClaude,
+		errIsTTY:  stderrIsTTY,
+	}
+	if exe, err := defaultExePath(); err == nil {
+		update.CleanupOld(exe)
 	}
 	os.Exit(a.execute(os.Args[1:]))
 }
@@ -95,11 +107,12 @@ func (a *app) execute(args []string) int {
 
 func (a *app) rootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:           appname.Name,
-		Short:         "Manage Claude Code sessions",
-		Version:       version,
-		SilenceUsage:  true,
-		SilenceErrors: true,
+		Use:               appname.Name,
+		Short:             "Manage Claude Code sessions",
+		Version:           version,
+		SilenceUsage:      true,
+		SilenceErrors:     true,
+		PersistentPostRun: func(cmd *cobra.Command, _ []string) { a.maybeNotice(cmd) },
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			td, err := appname.ToolDir()
 			if err != nil {
@@ -141,7 +154,7 @@ func (a *app) rootCmd() *cobra.Command {
 	}
 	root.PersistentFlags().BoolVarP(&a.yes, "yes", "y", false, "skip the confirmation prompt (never implies --yes-all-sessions)")
 	root.PersistentFlags().StringVar(&a.profile, "profile", "", "use the named profile for this run (default: the default folder)")
-	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd())
+	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd(), a.updateCmd())
 	return root
 }
 
@@ -211,6 +224,8 @@ func fmtTime(t time.Time) string {
 type mutOpts struct {
 	yesAll, dryRun, includeMemory bool
 }
+
+func (a *app) eprintf(f string, args ...any) { fmt.Fprintf(a.err, f, args...) }
 
 func (a *app) printf(f string, args ...any) { fmt.Fprintf(a.out, f, args...) }
 

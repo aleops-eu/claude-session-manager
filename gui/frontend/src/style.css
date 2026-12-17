@@ -7,9 +7,12 @@ body {
 }
 .banner, .toast { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 12px; font-size: 12px; }
 .banner { background: #fdecea; color: #a93226; border-bottom: 1px solid #e3b0a9; }
+.banner.info { background: #e8f1fb; color: #1f4e79; border-bottom-color: #b6cfe8; }
+.banner-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 20; background: #333; color: #fff; border-radius: 8px; box-shadow: 0 6px 20px #0004; }
 .toast .link { color: #fff; border: 0; background: transparent; text-decoration: underline; cursor: pointer; }
 
 @media (prefers-color-scheme: dark) {
   .banner { background: #4a2420; color: #f5b7ae; border-bottom-color: #7a3a33; }
+  .banner.info { background: #1f3347; color: #b9d4ee; border-bottom-color: #34506b; }
 }

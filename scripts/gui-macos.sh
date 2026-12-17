@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the universal macOS GUI, signs + notarizes + staples the .app, packs it into a DMG,
-# then signs + notarizes + staples the DMG. Usage: gui-macos.sh <version> <outdir>
+# then signs + notarizes + staples the DMG. Also writes the .app as a zip (for self-update). Usage: gui-macos.sh <version> <outdir>
 # Without MACOS_SIGN_IDENTITY the DMG is built unsigned; without NOTARY_PROFILE it is signed
 # but not notarized.
 set -euo pipefail
@@ -11,6 +11,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 wails="$("$root/scripts/install-wails.sh" | tail -n1)"
 app="$root/gui/build/bin/csm.app"
 dmg="$outdir/csm-gui_${version}_macos_universal.dmg"
+appzip="$outdir/csm-gui_${version}_macos_universal.zip"
 keychain_args=()
 [ -z "${MACOS_SIGN_KEYCHAIN:-}" ] || keychain_args=(--keychain "$MACOS_SIGN_KEYCHAIN")
 
@@ -36,7 +37,7 @@ trap 'cp "$wails_json_backup" "$wails_json"; rm -f "$wails_json_backup"' EXIT
 bash "$root/scripts/gui-set-version.sh" "$version"
 
 cd "$root/gui"
-"$wails" build -clean -platform darwin/universal
+"$wails" build -clean -platform darwin/universal -ldflags "-X main.version=${version#v}"
 # wails build -clean removes the tracked placeholder that keeps dist/ in git.
 touch "$root/gui/frontend/dist/.gitkeep"
 
@@ -56,6 +57,10 @@ if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
 else
   echo "::warning::MACOS_SIGN_IDENTITY not set, building an unsigned DMG"
 fi
+
+# The app zip is what the in-app updater installs; it is made from the stapled app when signed.
+rm -f "$appzip"
+ditto -c -k --keepParent "$app" "$appzip"
 
 stage="$(mktemp -d)"
 cp -R "$app" "$stage/"

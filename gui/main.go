@@ -18,6 +18,9 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// version is set at release build time with -ldflags "-X main.version=<v>".
+var version = "dev"
+
 func main() {
 	toolDir, err := appname.ToolDir()
 	if err != nil {
@@ -28,6 +31,7 @@ func main() {
 		log.Fatal(err)
 	}
 	dialogs := &Dialogs{}
+	updater := newUpdater(toolDir, version)
 
 	err = wails.Run(&options.App{
 		Title:     "csm — sessions for Claude Code",
@@ -40,8 +44,9 @@ func main() {
 		},
 		OnStartup: func(ctx context.Context) {
 			dialogs.ctx = ctx
+			updater.ctx = ctx
 		},
-		Bind: []interface{}{svc, dialogs},
+		Bind: []interface{}{svc, dialogs, updater},
 		Mac: &mac.Options{
 			About: &mac.AboutInfo{
 				Title:   "csm",

@@ -158,5 +158,18 @@
   "profiles.remove": "Remove",
   "profiles.removeConfirm": "Remove profile “{name}”? The folder stays on disk.",
   "profiles.otherProfile": "Profile: {name}",
-  "profiles.switchToRestore": "Switch to this profile to restore"
+  "profiles.switchToRestore": "Switch to this profile to restore",
+  "update.available": "Version {version} is available",
+  "update.install": "Update",
+  "update.download": "Download",
+  "update.notes": "Release notes",
+  "update.later": "Later",
+  "update.installing": "Downloading…",
+  "update.failed": "Update failed: {message}",
+  "update.cancelled": "The update was cancelled",
+  "update.section": "Updates",
+  "update.current": "Current version: {version}",
+  "update.auto": "Check for updates automatically",
+  "update.checkNow": "Check now",
+  "update.upToDate": "You have the latest version"
 }

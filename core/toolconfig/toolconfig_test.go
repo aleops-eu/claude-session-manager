@@ -94,3 +94,13 @@ func TestBackupDays_UpperBound(t *testing.T) {
 		t.Fatalf("got %d", got)
 	}
 }
+
+func TestUpdateCheckEnabled(t *testing.T) {
+	if !(Config{}).UpdateCheckEnabled() {
+		t.Fatal("nil should be on")
+	}
+	f := false
+	if (Config{AutoUpdateCheck: &f}).UpdateCheckEnabled() {
+		t.Fatal("false should be off")
+	}
+}

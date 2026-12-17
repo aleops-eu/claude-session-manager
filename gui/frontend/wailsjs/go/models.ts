@@ -1,3 +1,32 @@
+export namespace main {
+	
+	export class UpdateInfo {
+	    current: string;
+	    latest: string;
+	    pageUrl: string;
+	    available: boolean;
+	    installable: boolean;
+	    skipped: boolean;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.current = source["current"];
+	        this.latest = source["latest"];
+	        this.pageUrl = source["pageUrl"];
+	        this.available = source["available"];
+	        this.installable = source["installable"];
+	        this.skipped = source["skipped"];
+	        this.error = source["error"];
+	    }
+	}
+
+}
+
 export namespace toolconfig {
 	
 	export class Profile {
@@ -21,6 +50,7 @@ export namespace toolconfig {
 	    language: string;
 	    terminal: string;
 	    backupDays?: number;
+	    autoUpdateCheck?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
@@ -34,6 +64,7 @@ export namespace toolconfig {
 	        this.language = source["language"];
 	        this.terminal = source["terminal"];
 	        this.backupDays = source["backupDays"];
+	        this.autoUpdateCheck = source["autoUpdateCheck"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

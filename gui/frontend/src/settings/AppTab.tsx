@@ -3,6 +3,7 @@ import * as api from '../api';
 import { setLanguage, tp, useT } from '../i18n';
 import { formatSize } from '../table/model';
 import { errText } from '../dialogs/Dialog';
+import { UpdateButtons } from '../update/UpdateBanner';
 import ProfilesSection from '../profiles/ProfilesSection';
 
 interface Props {
@@ -25,6 +26,9 @@ export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
   const [terminal, setTerminal] = useState('');
   const [custom, setCustom] = useState(false);
   const [days, setDays] = useState('30');
+  const [version, setVersion] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<api.main.UpdateInfo | null>(null);
   const [stats, setStats] = useState<{ count: number; size: number } | null>(null);
 
   // The days value last sent (or saved), so Enter followed by blur saves once.
@@ -71,6 +75,7 @@ export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
       },
       (e) => setError(errText(e)),
     );
+    Promise.resolve(api.Version()).then((v) => setVersion(v ?? ''), () => {});
     Promise.resolve(api.Backups()).then(
       (b) => setStats({ count: (b ?? []).length, size: (b ?? []).reduce((n, x) => n + (x.size ?? 0), 0) }),
       () => {},
@@ -115,6 +120,15 @@ export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
 
   const onLanguage = async (lang: string) => {
     if (await save({ language: lang })) setLanguage(lang === 'ru' || lang === 'en' ? lang : '');
+  };
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      setChecked(await api.Check(true));
+    } catch (e) {
+      setChecked({ available: false, error: errText(e) } as api.main.UpdateInfo);
+    }
+    setChecking(false);
   };
   return (
     <div>
@@ -183,6 +197,31 @@ export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
         </div>
         <div className="sub">{t('settings.backupDays.hint')}</div>
         {stats && <div className="sub">{tp('settings.backupDays.summary', stats.count, { size: formatSize(stats.size) })}</div>}
+      </div>
+      <div className="field">
+        <div className="lbl">{t('update.section')}</div>
+        {version && <div className="sub">{t('update.current', { version })}</div>}
+        <label>
+          <input type="checkbox" checked={cfg.autoUpdateCheck !== false} onChange={(e) => save({ autoUpdateCheck: e.target.checked })} />{' '}
+          {t('update.auto')}
+        </label>
+        <div className="inline" style={{ marginTop: 4 }}>
+          <button className="btn" disabled={checking} onClick={checkNow}>
+            {t('update.checkNow')}
+          </button>
+          {checked && checked.error && (
+            <span className="err" role="alert">
+              {checked.error}
+            </span>
+          )}
+          {checked && !checked.error && !checked.available && <span className="sub">{t('update.upToDate')}</span>}
+          {checked && !checked.error && checked.available && (
+            <>
+              <span>{t('update.available', { version: checked.latest })}</span>
+              <UpdateButtons info={checked} />
+            </>
+          )}
+        </div>
       </div>
       {error && <div className="err" role="alert">{error}</div>}
     </div>

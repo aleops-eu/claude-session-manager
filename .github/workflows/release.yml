@@ -85,7 +85,7 @@ jobs:
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/*.dmg --clobber
+        run: gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/out/*.dmg "$RUNNER_TEMP"/out/*.zip --clobber
 
   gui-windows:
     needs: release
@@ -125,7 +125,7 @@ jobs:
           command -v makensis >/dev/null || { echo "::error::makensis not found, NSIS install failed"; exit 1; }
           bash scripts/gui-set-version.sh "$version"
           wails="$(bash scripts/install-wails.sh | tail -n1)"
-          (cd gui && "$wails" build -clean -platform "windows/$ARCH" -nsis)
+          (cd gui && "$wails" build -clean -platform "windows/$ARCH" -nsis -ldflags "-X main.version=$version")
           installer="gui/build/bin/csm-$ARCH-installer.exe"
           [ -f "$installer" ] || { echo "::error::$installer was not produced"; exit 1; }
           out="${RUNNER_TEMP//\\//}/out"
@@ -175,7 +175,15 @@ jobs:
   publish:
     needs: [release, gui-macos, gui-windows, gui-linux]
     runs-on: ubuntu-latest
+    env:
+      HAS_UPDATE_KEY: ${{ secrets.UPDATE_SIGNING_KEY != '' }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: Checksum the GUI assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,6 +194,19 @@ jobs:
           (cd gui-assets && sha256sum csm-gui_* > ../checksums-gui.txt)
           cat checksums-gui.txt
           gh release upload "$GITHUB_REF_NAME" checksums-gui.txt --clobber
+      - name: Sign the checksum files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ "$HAS_UPDATE_KEY" != 'true' ]; then
+            echo "::warning::UPDATE_SIGNING_KEY is not set, the release will be link-only (no in-app install)"
+            exit 0
+          fi
+          gh release download "$GITHUB_REF_NAME" --pattern checksums.txt
+          go run ./internal/tools/signsums sign checksums.txt checksums-gui.txt
+          gh release upload "$GITHUB_REF_NAME" checksums.txt.sig checksums-gui.txt.sig --clobber
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

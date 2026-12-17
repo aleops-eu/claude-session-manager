@@ -178,5 +178,18 @@
   "profiles.remove": "Удалить",
   "profiles.removeConfirm": "Удалить профиль «{name}»? Папка останется на диске.",
   "profiles.otherProfile": "Профиль: {name}",
-  "profiles.switchToRestore": "Чтобы восстановить, переключитесь на этот профиль"
+  "profiles.switchToRestore": "Чтобы восстановить, переключитесь на этот профиль",
+  "update.available": "Доступна версия {version}",
+  "update.install": "Обновить",
+  "update.download": "Скачать",
+  "update.notes": "Что нового",
+  "update.later": "Позже",
+  "update.installing": "Загрузка…",
+  "update.failed": "Не удалось обновить: {message}",
+  "update.cancelled": "Обновление отменено",
+  "update.section": "Обновления",
+  "update.current": "Текущая версия: {version}",
+  "update.auto": "Проверять обновления автоматически",
+  "update.checkNow": "Проверить сейчас",
+  "update.upToDate": "У вас последняя версия"
 }

@@ -25,6 +25,14 @@ type Config struct {
 	// BackupDays is how long backups are kept: nil means the default (30),
 	// 0 means keep forever.
 	BackupDays *int `json:"backupDays,omitempty"`
+	// AutoUpdateCheck turns the GUI's automatic update check on or off; nil
+	// means on.
+	AutoUpdateCheck *bool `json:"autoUpdateCheck,omitempty"`
+}
+
+// UpdateCheckEnabled reports whether automatic update checks are on.
+func (c Config) UpdateCheckEnabled() bool {
+	return c.AutoUpdateCheck == nil || *c.AutoUpdateCheck
 }
 
 const (
