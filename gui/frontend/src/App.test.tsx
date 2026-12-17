@@ -14,6 +14,7 @@ beforeEach(() => {
   setLanguage('en');
   vi.mocked(api.GetToolConfig).mockReset().mockResolvedValue({ claudeDir: '', language: 'en', terminal: '' } as never);
   vi.mocked(api.List).mockReset();
+  vi.mocked(api.Profiles).mockReset().mockResolvedValue({ active: '', defaultDir: '/c', profiles: [] } as never);
 });
 
 describe('App', () => {

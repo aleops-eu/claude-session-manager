@@ -21,6 +21,8 @@ beforeEach(() => {
   vi.mocked(api.Backups).mockResolvedValue([]);
   vi.mocked(api.SetClaudeSetting).mockResolvedValue(undefined);
   vi.mocked(api.SetToolConfig).mockResolvedValue(undefined);
+  vi.mocked(api.Profiles).mockResolvedValue({ active: '', defaultDir: '/h/.claude', profiles: [] } as never);
+  vi.mocked(api.AddProfile).mockResolvedValue(undefined);
 });
 
 const cleanupInput = () => screen.findByLabelText('cleanupPeriodDays');
@@ -76,14 +78,16 @@ describe('SettingsDialog', () => {
     expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, language: 'ru' });
   });
 
-  it('changing the Claude folder reloads the list', async () => {
+  it('opens on the profiles section and changing profiles reloads the list', async () => {
     const onRefresh = vi.fn();
     vi.mocked(api.chooseDirectory).mockResolvedValue('/other/.claude');
-    render(<SettingsDialog home="/h" onClose={() => {}} onRefresh={onRefresh} onDone={() => {}} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Choose…' }));
+    render(<SettingsDialog home="/h" initialSection="profiles" onClose={() => {}} onRefresh={onRefresh} onDone={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'p' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onRefresh).toHaveBeenCalled());
-    expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, claudeDir: '/other/.claude' });
+    expect(api.AddProfile).toHaveBeenCalledWith('p', '/other/.claude');
   });
 
   it('Restore… plans the restore for the row id', async () => {
