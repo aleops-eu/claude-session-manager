@@ -128,7 +128,7 @@ func TestSetToolConfig_KeepsProfiles(t *testing.T) {
 }
 
 func TestProfiles_MissingFolderSwitch(t *testing.T) {
-	h := newHarness(t, nil)
+	h := newHarness(t, func(f *testfix.Fix) { f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
 	f2 := testfix.New(t)
 	d := f2.Config().ConfigDir
 	if err := h.svc.AddProfile("gone", d); err != nil {
@@ -141,8 +141,70 @@ func TestProfiles_MissingFolderSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := h.svc.List()
-	if len(res.Rows) != 0 && res.Error == "" {
-		t.Fatalf("res = %+v", res)
+	if len(res.Rows) != 0 || res.ConfigDir != d {
+		t.Fatalf("missing folder: res = %+v", res)
+	}
+	if err := h.svc.SwitchProfile(""); err != nil {
+		t.Fatalf("switch back: %v", err)
+	}
+	res = h.svc.List()
+	if len(res.Rows) != 1 || res.Error != "" || res.ConfigDir != h.f.Config().ConfigDir {
+		t.Fatalf("default: res = %+v", res)
+	}
+}
+
+func TestProfiles_SeesChangesOnDisk(t *testing.T) {
+	h := newHarness(t, func(f *testfix.Fix) { f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
+	h.svc.List()
+	f2 := testfix.New(t)
+	f2.AddSession(f2.ProjectRoot("b1"), testfix.SessionOpts{})
+	f2.AddSession(f2.ProjectRoot("b2"), testfix.SessionOpts{})
+	d2 := f2.Config().ConfigDir
+
+	// A terminal `csm profile add` behind the service's back.
+	disk, err := toolconfig.Load(h.svc.toolDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := disk.AddProfile("cli", d2); err != nil {
+		t.Fatal(err)
+	}
+	if err := toolconfig.Save(h.svc.toolDir, disk); err != nil {
+		t.Fatal(err)
+	}
+	if p := h.svc.Profiles(); len(p.Profiles) != 1 || p.Profiles[0].Name != "cli" {
+		t.Fatalf("Profiles() = %+v", p)
+	}
+	if err := h.svc.SetToolConfig(toolconfig.Config{Language: "ru"}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := toolconfig.Load(h.svc.toolDir)
+	if err != nil || len(saved.Profiles) != 1 || saved.Language != "ru" {
+		t.Fatalf("SetToolConfig dropped the CLI profile: %+v, %v", saved, err)
+	}
+
+	// A terminal `csm profile use cli`.
+	saved.ActiveProfile = "cli"
+	if err := toolconfig.Save(h.svc.toolDir, saved); err != nil {
+		t.Fatal(err)
+	}
+	if res := h.svc.List(); res.ConfigDir != d2 || res.Total != 2 {
+		t.Fatalf("List after CLI switch = %+v", res)
+	}
+	if got := h.svc.GetToolConfig(); got.ActiveProfile != "cli" || got.Language != "ru" {
+		t.Fatalf("tool = %+v", got)
+	}
+
+	// Another profile added on disk survives a GUI profile edit.
+	saved.Profiles = append(saved.Profiles, toolconfig.Profile{Name: "x", ClaudeDir: h.f.Config().ConfigDir})
+	if err := toolconfig.Save(h.svc.toolDir, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.RenameProfile("cli", "work"); err != nil {
+		t.Fatal(err)
+	}
+	if p := h.svc.Profiles(); len(p.Profiles) != 2 || p.Active != "work" {
+		t.Fatalf("after rename = %+v", p)
 	}
 }
 
@@ -160,6 +222,31 @@ func TestBackups_ConfigDir(t *testing.T) {
 	bs, err := h.svc.Backups()
 	if err != nil || len(bs) != 1 || bs[0].ConfigDir != h.f.Config().ConfigDir {
 		t.Fatalf("backups = %+v, %v", bs, err)
+	}
+	if bs[0].Foreign || bs[0].ProfileName != "" {
+		t.Fatalf("own backup: %+v", bs[0])
+	}
+	// Save the current folder as a profile, switch away: the backup is foreign
+	// and names its profile.
+	if err := h.svc.AddProfile("home", h.f.Config().ConfigDir+string(os.PathSeparator)); err != nil {
+		t.Fatal(err)
+	}
+	f2 := testfix.New(t)
+	if err := h.svc.AddProfile("other", f2.Config().ConfigDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.SwitchProfile("other"); err != nil {
+		t.Fatal(err)
+	}
+	bs, _ = h.svc.Backups()
+	if !bs[0].Foreign || bs[0].ProfileName != "home" {
+		t.Fatalf("foreign backup: %+v", bs[0])
+	}
+	if err := h.svc.SwitchProfile("home"); err != nil {
+		t.Fatal(err)
+	}
+	if bs, _ = h.svc.Backups(); bs[0].Foreign || bs[0].ProfileName != "home" {
+		t.Fatalf("back home: %+v", bs[0])
 	}
 }
 

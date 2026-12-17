@@ -83,6 +83,7 @@ func (s *Service) rescan() error {
 func (s *Service) List() ListResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.syncToolLocked()
 	res := ListResult{Rows: []Row{}, ConfigDir: s.cfg.ConfigDir}
 	res.Home, _ = os.UserHomeDir()
 	res.ToolConfigError = s.toolConfigErr

@@ -114,8 +114,9 @@ func (s *Service) SetToolConfig(c toolconfig.Config) error {
 			return err
 		}
 	}
-	c.Profiles = s.tool.Profiles
-	c.ActiveProfile = s.tool.ActiveProfile
+	cur := s.diskToolLocked() // keep profile edits made by the CLI meanwhile
+	c.Profiles = cur.Profiles
+	c.ActiveProfile = cur.ActiveProfile
 	c.ClaudeDir = ""
 	if err := toolconfig.Save(s.toolDir, c); err != nil {
 		return err

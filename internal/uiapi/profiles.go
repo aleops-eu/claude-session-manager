@@ -23,11 +23,12 @@ type ProfilesDTO struct {
 func (s *Service) Profiles() ProfilesDTO {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	tool := s.diskToolLocked()
 	out := ProfilesDTO{Profiles: []ProfileDTO{}}
-	if _, ok := s.tool.ProfileDir(s.tool.ActiveProfile); ok {
-		out.Active = s.tool.ActiveProfile
+	if _, ok := tool.ProfileDir(tool.ActiveProfile); ok {
+		out.Active = tool.ActiveProfile
 	}
-	for _, p := range s.tool.Profiles {
+	for _, p := range tool.Profiles {
 		out.Profiles = append(out.Profiles, ProfileDTO{Name: p.Name, ClaudeDir: p.ClaudeDir})
 	}
 	if d, err := paths.DetectWith(""); err == nil {
@@ -36,13 +37,47 @@ func (s *Service) Profiles() ProfilesDTO {
 	return out
 }
 
-// editProfiles applies fn to a copy of the tool settings, saves it, commits
-// it, and re-detects the Claude folder when the effective one changed.
+// diskToolLocked returns the tool settings as they are on disk now (the CLI
+// may have changed them), or the in-memory copy when the file can't be read.
+func (s *Service) diskToolLocked() toolconfig.Config {
+	c, err := toolconfig.Load(s.toolDir)
+	if err != nil {
+		return s.tool
+	}
+	return c
+}
+
+// useCfgLocked switches to cfg when it names another Claude folder.
+func (s *Service) useCfgLocked(cfg paths.Config) {
+	if cfg.ConfigDir != s.cfg.ConfigDir || cfg.Explicit != s.cfg.Explicit {
+		s.cfg = cfg
+		s.sessions = nil
+		s.plans.clear() // plans were made against the old folder
+	}
+}
+
+// syncToolLocked picks up tool settings changed on disk (e.g. `csm profile
+// use` in a terminal) and follows a changed active folder.
+func (s *Service) syncToolLocked() {
+	c, err := toolconfig.Load(s.toolDir)
+	if err != nil {
+		return
+	}
+	s.tool = c
+	s.toolConfigErr = ""
+	if cfg, err := paths.DetectWith(c.ActiveDir()); err == nil {
+		s.useCfgLocked(cfg)
+	}
+}
+
+// editProfiles applies fn to a copy of the tool settings as on disk, saves
+// it, commits it, and re-detects the Claude folder when the effective one
+// changed.
 func (s *Service) editProfiles(fn func(c *toolconfig.Config) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := s.tool
-	c.Profiles = append([]toolconfig.Profile(nil), s.tool.Profiles...)
+	c := s.diskToolLocked()
+	c.Profiles = append([]toolconfig.Profile(nil), c.Profiles...)
 	if err := fn(&c); err != nil {
 		return err
 	}
@@ -55,12 +90,19 @@ func (s *Service) editProfiles(fn func(c *toolconfig.Config) error) error {
 	}
 	s.tool = c
 	s.toolConfigErr = ""
-	if cfg.ConfigDir != s.cfg.ConfigDir || cfg.Explicit != s.cfg.Explicit {
-		s.cfg = cfg
-		s.sessions = nil
-		s.plans.clear() // plans were made against the old folder
-	}
+	s.useCfgLocked(cfg)
 	return nil
+}
+
+// profileNameFor returns the saved profile whose folder is dir, "" if none.
+func profileNameFor(c toolconfig.Config, dir string) string {
+	key := paths.SamePathKey(dir)
+	for _, p := range c.Profiles {
+		if paths.SamePathKey(p.ClaudeDir) == key {
+			return p.Name
+		}
+	}
+	return ""
 }
 
 // AddProfile saves a named Claude folder.

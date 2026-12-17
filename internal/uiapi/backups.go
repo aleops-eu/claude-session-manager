@@ -8,6 +8,7 @@ import (
 
 	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/ops"
+	"github.com/alexleyn/csm/core/paths"
 )
 
 // BackupDTO is one backup in the restore list. Sessions is the number of
@@ -22,6 +23,11 @@ type BackupDTO struct {
 	TrashedRoot string `json:"trashedRoot"`
 	Size        int64  `json:"size"`
 	ConfigDir   string `json:"configDir"`
+	// Foreign is set when the backup was made in another Claude folder than
+	// the current one; ProfileName names the saved profile of that folder
+	// ("" when none matches).
+	Foreign     bool   `json:"foreign"`
+	ProfileName string `json:"profileName"`
 }
 
 // DeleteBackupsResult reports which backups were moved to the Trash; Error is
@@ -53,6 +59,8 @@ func (s *Service) Backups() ([]BackupDTO, error) {
 	s.mu.Lock()
 	ms, err := backup.List(s.toolDir)
 	toolDir := s.toolDir
+	tool := s.diskToolLocked()
+	curKey := paths.SamePathKey(s.cfg.ConfigDir)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -60,10 +68,15 @@ func (s *Service) Backups() ([]BackupDTO, error) {
 	out := make([]BackupDTO, 0, len(ms))
 	for _, m := range ms {
 		size, _ := backup.Size(toolDir, m.ID) // measured outside the lock; best effort
-		out = append(out, BackupDTO{
+		d := BackupDTO{
 			ID: m.ID, Op: m.Op, Created: m.Created.Format(time.RFC3339),
 			Sessions: sessionCount(m), Restored: m.RestoredAt != nil, TrashedRoot: m.TrashedRoot, Size: size, ConfigDir: m.ConfigDir,
-		})
+		}
+		if m.ConfigDir != "" {
+			d.Foreign = paths.SamePathKey(m.ConfigDir) != curKey
+			d.ProfileName = profileNameFor(tool, m.ConfigDir)
+		}
+		out = append(out, d)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Created > out[j].Created })
 	return out, nil

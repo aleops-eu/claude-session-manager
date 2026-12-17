@@ -146,6 +146,8 @@ export namespace uiapi {
 	    trashedRoot: string;
 	    size: number;
 	    configDir: string;
+	    foreign: boolean;
+	    profileName: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new BackupDTO(source);
@@ -161,6 +163,8 @@ export namespace uiapi {
 	        this.trashedRoot = source["trashedRoot"];
 	        this.size = source["size"];
 	        this.configDir = source["configDir"];
+	        this.foreign = source["foreign"];
+	        this.profileName = source["profileName"];
 	    }
 	}
 	export class BlockerDTO {
