@@ -66,8 +66,9 @@ the existing per-platform escaping. Default profile → no variable set.
 - Settings → App: the "Claude folder" row is replaced by a "Profiles" list:
   each row name + folder + Rename / Remove; "Add profile" = name field +
   folder picker. "Manage profiles…" opens Settings on this section.
-- Switching is refused while an operation is running (same rule as today's
-  folder change).
+- Switching is serialized with operations by the service lock; a dialog left
+  open across a switch fails safely because its plan is cleared (my call —
+  no extra "busy" state).
 - en + ru strings, formal Russian.
 
 **CLI.**
