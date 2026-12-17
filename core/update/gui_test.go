@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -29,12 +30,14 @@ func TestDetectGUITarget(t *testing.T) {
 		want   GUITarget
 	}{
 		{"mac app", "darwin", "/Applications/csm.app/Contents/MacOS/csm", none, never,
-			GUITarget{GUIMacApp, "/Applications/csm.app"}},
+			GUITarget{GUIMacApp, filepath.FromSlash("/Applications/csm.app")}},
 		{"mac bare binary", "darwin", "/usr/local/bin/csm-gui", none, never,
 			GUITarget{Kind: GUIManual}},
 		{"windows installer", "windows", "/Program Files/csm/csm.exe", none,
-			func(p string) bool { return p == filepath.Join("/Program Files/csm", "uninstall.exe") },
-			GUITarget{GUIWindowsInstaller, "/Program Files/csm"}},
+			func(p string) bool {
+				return p == filepath.Join(filepath.FromSlash("/Program Files/csm"), "uninstall.exe")
+			},
+			GUITarget{GUIWindowsInstaller, filepath.FromSlash("/Program Files/csm")}},
 		{"windows portable", "windows", "/Users/me/csm-gui.exe", none, never,
 			GUITarget{Kind: GUIManual}},
 		{"appimage", "linux", "/tmp/.mount_csm/usr/bin/csm",
@@ -252,7 +255,7 @@ func TestInstallGUI_AppImage(t *testing.T) {
 		t.Fatalf("content = %q", got)
 	}
 	fi, _ := os.Stat(target.Path)
-	if fi.Mode().Perm() != 0o755 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755 {
 		t.Fatalf("mode = %v, want 0755", fi.Mode().Perm())
 	}
 	entries, _ := os.ReadDir(dir)

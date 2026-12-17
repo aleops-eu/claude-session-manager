@@ -96,7 +96,7 @@ func TestInstallCLI_ReplacesBinary(t *testing.T) {
 	if read(t, exe) != "new" {
 		t.Errorf("exe = %q", read(t, exe))
 	}
-	if st, _ := os.Stat(exe); st.Mode()&0o111 == 0 {
+	if st, _ := os.Stat(exe); runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
 		t.Errorf("not executable")
 	}
 	ents, _ := os.ReadDir(filepath.Dir(exe))

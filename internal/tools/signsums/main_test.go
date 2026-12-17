@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestKeygenSignVerify(t *testing.T) {
 	if err := run([]string{"keygen", keyFile}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if fi, _ := os.Stat(keyFile); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(keyFile); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatal("mode", fi.Mode())
 	}
 	pubB64 := strings.TrimSpace(out.String())

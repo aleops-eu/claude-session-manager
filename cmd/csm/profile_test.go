@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,7 +161,8 @@ func TestProfile_ListNotesEnvOverride(t *testing.T) {
 		t.Errorf("text: %q", out)
 	}
 	out, _, _ = e.run("profile", "list", "--json")
-	if !strings.Contains(out, `"envOverride": "`+env+`"`) {
+	envJSON, _ := json.Marshal(env)
+	if !strings.Contains(out, `"envOverride": `+string(envJSON)) {
 		t.Errorf("json: %q", out)
 	}
 	unsetEnv(t)

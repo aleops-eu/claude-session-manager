@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -231,7 +232,7 @@ func TestState(t *testing.T) {
 	if !out.LastCheck.Equal(now) || out.Latest != "0.3.0" || out.Skip != "0.2.5" {
 		t.Fatalf("%+v", out)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, "update.json")); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, "update.json")); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatal("mode", fi.Mode())
 	}
 	os.WriteFile(filepath.Join(dir, "update.json"), []byte("{garbage"), 0o600)

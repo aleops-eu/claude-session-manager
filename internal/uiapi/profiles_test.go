@@ -2,6 +2,7 @@ package uiapi
 
 import (
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -253,6 +254,10 @@ func TestBackups_ConfigDir(t *testing.T) {
 func TestOpen_PassesConfigDirFromProfile(t *testing.T) {
 	h := newHarness(t, nil)
 	h.svc.goos = "darwin"
+	if runtime.GOOS == "windows" {
+		// darwin quoting would AppleScript-escape a Windows path's backslashes.
+		h.svc.goos = "windows"
+	}
 	f2 := testfix.New(t)
 	d2 := f2.Config().ConfigDir
 	id2 := f2.AddSession(f2.ProjectRoot("b"), testfix.SessionOpts{})
