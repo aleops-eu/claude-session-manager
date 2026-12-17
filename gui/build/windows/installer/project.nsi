@@ -85,9 +85,28 @@ ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
-   # A silent run is an in-app update: give the old app time to exit.
-   IfSilent 0 +2
-   Sleep 1500
+   # A silent run is an in-app update: wait (up to ~10 s) for the old app
+   # to exit, i.e. until its executable can be opened for writing.
+   IfSilent 0 wait_done
+   Push $0
+   Push $1
+   StrCpy $1 0
+   wait_loop:
+      IfFileExists "$INSTDIR\${PRODUCT_EXECUTABLE}" 0 wait_end
+      ClearErrors
+      FileOpen $0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
+      IfErrors wait_busy
+      FileClose $0
+      Goto wait_end
+   wait_busy:
+      IntOp $1 $1 + 1
+      IntCmp $1 40 wait_end
+      Sleep 250
+      Goto wait_loop
+   wait_end:
+   Pop $1
+   Pop $0
+   wait_done:
 FunctionEnd
 
 Section
