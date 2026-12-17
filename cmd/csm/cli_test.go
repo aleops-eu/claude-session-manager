@@ -29,6 +29,7 @@ type env struct {
 	stdin      string
 	tty        bool
 	claudeArgs []string
+	claudeEnv  []string
 }
 
 func newEnv(t *testing.T) *env {
@@ -55,7 +56,11 @@ func newEnv(t *testing.T) *env {
 func (e *env) run(args ...string) (string, string, int) {
 	var out, errb bytes.Buffer
 	a := &app{in: strings.NewReader(e.stdin), out: &out, err: &errb, isTTY: func() bool { return e.tty },
-		runClaude: func(dir string, args []string) error { e.claudeArgs = append([]string{dir}, args...); return nil }}
+		runClaude: func(dir string, args, env []string) error {
+			e.claudeArgs = append([]string{dir}, args...)
+			e.claudeEnv = env
+			return nil
+		}}
 	code := a.execute(args)
 	return out.String(), errb.String(), code
 }
@@ -631,5 +636,16 @@ func TestBackupsRm_DedupesIds(t *testing.T) {
 	out, errb, code := e.runTrash(&moved, "backups", "rm", "b1", "b1", "-y")
 	if code != 0 || len(moved) != 1 || !strings.Contains(out, "Would move 1 backup") {
 		t.Fatalf("code %d moved %v out %q err %s", code, moved, out, errb)
+	}
+}
+
+func TestOpen_PassesConfigDir(t *testing.T) {
+	e := newEnv(t)
+	if _, _, code := e.run("open", e.b); code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	want := "CLAUDE_CONFIG_DIR=" + os.Getenv("CLAUDE_CONFIG_DIR")
+	if len(e.claudeEnv) != 1 || e.claudeEnv[0] != want {
+		t.Fatalf("env %v, want [%s]", e.claudeEnv, want)
 	}
 }

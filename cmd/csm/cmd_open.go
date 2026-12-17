@@ -11,9 +11,12 @@ import (
 	"github.com/alexleyn/csm/core/session"
 )
 
-func execClaude(dir string, args []string) error {
+func execClaude(dir string, args, env []string) error {
 	c := exec.Command("claude", args...)
 	c.Dir = dir
+	if len(env) > 0 {
+		c.Env = append(os.Environ(), env...)
+	}
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return c.Run()
 }
@@ -38,7 +41,11 @@ func (a *app) openCmd() *cobra.Command {
 			if st, err := os.Stat(s.Root); err != nil || !st.IsDir() {
 				return fmt.Errorf("project folder %s is missing", s.Root)
 			}
-			err = a.runClaude(s.Root, []string{"--resume", s.ID})
+			var env []string
+			if a.cfg.Explicit {
+				env = []string{"CLAUDE_CONFIG_DIR=" + a.cfg.ConfigDir}
+			}
+			err = a.runClaude(s.Root, []string{"--resume", s.ID}, env)
 			var ee *exec.ExitError
 			if errors.As(err, &ee) {
 				return &exitErr{code: ee.ExitCode()}

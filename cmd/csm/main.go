@@ -44,7 +44,7 @@ type app struct {
 	in        io.Reader
 	out, err  io.Writer
 	isTTY     func() bool
-	runClaude func(dir string, args []string) error
+	runClaude func(dir string, args, env []string) error
 	trash     func(path string) error // nil: the OS trash
 
 	reader *bufio.Reader

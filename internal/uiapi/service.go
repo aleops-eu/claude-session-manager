@@ -308,7 +308,11 @@ func (s *Service) Open(id string) error {
 	if s.goos == "linux" && tmpl == "" {
 		tmpl = os.Getenv("TERMINAL")
 	}
-	c, err := launch.TerminalCommand(s.goos, root, id, tmpl, s.lookPath)
+	cfgDir := ""
+	if s.cfg.Explicit {
+		cfgDir = s.cfg.ConfigDir
+	}
+	c, err := launch.TerminalCommand(s.goos, root, id, tmpl, cfgDir, s.lookPath)
 	if err != nil {
 		return err
 	}
