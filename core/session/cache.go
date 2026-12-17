@@ -1,12 +1,26 @@
 package session
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 
+	"github.com/alexleyn/csm/core/paths"
 	"github.com/alexleyn/csm/core/transcript"
 )
+
+// FolderCacheDir returns the scan cache directory for cfg's Claude folder
+// under base, so switching folders doesn't evict each other's cache. An empty
+// base gives "" (cache disabled).
+func FolderCacheDir(base string, cfg paths.Config) string {
+	if base == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(paths.SamePathKey(cfg.ConfigDir)))
+	return filepath.Join(base, hex.EncodeToString(sum[:])[:16])
+}
 
 type cacheEntry struct {
 	Size  int64           `json:"size"`

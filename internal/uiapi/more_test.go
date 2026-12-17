@@ -122,30 +122,6 @@ func TestCleanupPreview(t *testing.T) {
 	}
 }
 
-func TestToolConfig_ClaudeDirSwitch(t *testing.T) {
-	h := newHarness(t, func(f *testfix.Fix) { f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
-	if len(h.svc.List().Rows) != 1 {
-		t.Fatal("first dir")
-	}
-	f2 := testfix.New(t)
-	f2.AddSession(f2.ProjectRoot("b1"), testfix.SessionOpts{})
-	f2.AddSession(f2.ProjectRoot("b2"), testfix.SessionOpts{})
-	c := h.svc.GetToolConfig()
-	c.ClaudeDir = f2.Config().ConfigDir
-	c.Language = "ru"
-	if err := h.svc.SetToolConfig(c); err != nil {
-		t.Fatal(err)
-	}
-	res := h.svc.List()
-	if res.Total != 2 || res.ConfigDir != f2.Config().ConfigDir {
-		t.Fatalf("list = %+v", res)
-	}
-	saved, err := toolconfig.Load(h.svc.toolDir)
-	if err != nil || saved.ClaudeDir != c.ClaudeDir || saved.Language != "ru" {
-		t.Fatalf("saved = %+v, %v", saved, err)
-	}
-}
-
 func TestBackups_RestoreDelete(t *testing.T) {
 	var id string
 	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
@@ -204,33 +180,6 @@ func TestBackups_RestoreMoveAndCount(t *testing.T) {
 	}
 	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].Root != root {
 		t.Fatalf("rows = %+v", rows)
-	}
-}
-
-func TestToolConfig_ClaudeDirSwitchDropsPlans(t *testing.T) {
-	var id string
-	h := newHarness(t, func(f *testfix.Fix) { id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{}) })
-	h.svc.List()
-	p, err := h.svc.PlanDelete([]string{id})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f2 := testfix.New(t)
-	c := h.svc.GetToolConfig()
-	c.ClaudeDir = f2.Config().ConfigDir
-	if err := h.svc.SetToolConfig(c); err != nil {
-		t.Fatal(err)
-	}
-	r := h.svc.Apply(ApplyRequest{PlanID: p.ID, Consented: []string{id}})
-	if !strings.Contains(r.Error, "plan expired") {
-		t.Fatalf("result = %+v", r)
-	}
-	c.ClaudeDir = h.f.Config().ConfigDir
-	if err := h.svc.SetToolConfig(c); err != nil {
-		t.Fatal(err)
-	}
-	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].ID != id {
-		t.Fatalf("original session touched: %+v", rows)
 	}
 }
 

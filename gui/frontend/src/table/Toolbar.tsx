@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n';
+import ProfileSwitcher from '../profiles/ProfileSwitcher';
 import type { Filter } from './model';
 
 interface Props {
@@ -10,9 +11,13 @@ interface Props {
   counts: { all: number; missing: number; running: number };
   onRefresh: () => void;
   onSettings: () => void;
+  onManageProfiles: () => void;
+  onProfileSwitched: () => void;
+  onError: (message: string) => void;
+  profilesKey?: unknown;
 }
 
-export default function Toolbar({ query, onQuery, filter, onFilter, counts, onRefresh, onSettings }: Props) {
+export default function Toolbar({ query, onQuery, filter, onFilter, counts, onRefresh, onSettings, onManageProfiles, onProfileSwitched, onError, profilesKey }: Props) {
   const t = useT();
   const [text, setText] = useState(query);
 
@@ -31,6 +36,7 @@ export default function Toolbar({ query, onQuery, filter, onFilter, counts, onRe
 
   return (
     <div className="bar">
+      <ProfileSwitcher reloadKey={profilesKey} onSwitched={onProfileSwitched} onManage={onManageProfiles} onError={onError} />
       <input
         type="search"
         value={text}

@@ -23,7 +23,7 @@ import './table.css';
 export type TableAction =
   | { kind: 'rename' | 'move' | 'delete' | 'deleteData'; ids: string[]; bulk?: boolean }
   | { kind: 'details'; id: string }
-  | { kind: 'settings' };
+  | { kind: 'settings'; section?: 'profiles' };
 
 interface Props {
   result: api.uiapi.ListResult;
@@ -126,6 +126,10 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
         counts={counts}
         onRefresh={onRefresh}
         onSettings={() => onAction({ kind: 'settings' })}
+        onManageProfiles={() => onAction({ kind: 'settings', section: 'profiles' })}
+        onProfileSwitched={onRefresh}
+        onError={onError}
+        profilesKey={result}
       />
       <div className="scroll">
         <table>

@@ -88,7 +88,7 @@ func ApplyDelete(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, err := backup.Create(env.ToolDir, "delete", rm.targets)
+	m, err := backup.Create(env.ToolDir, "delete", env.Cfg.ConfigDir, rm.targets)
 	if err != nil {
 		return nil, fmt.Errorf("backup: %w", err)
 	}

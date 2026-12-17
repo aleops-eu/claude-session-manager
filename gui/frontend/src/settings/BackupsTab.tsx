@@ -36,6 +36,11 @@ export default function BackupsTab({ home, onRefresh, onDone }: Props) {
     load();
   }, [load]);
 
+  // Backups from another Claude folder can't be restored here; the backend
+  // decides which those are and which profile they belong to.
+  const isForeign = (b: api.uiapi.BackupDTO) => !!b.foreign;
+  const folderLabel = (b: api.uiapi.BackupDTO) => (b.profileName ? t('profiles.otherProfile', { name: b.profileName }) : b.configDir);
+
   const opLabel = (op: string) => (['delete', 'delete-data', 'move', 'rename'].includes(op) ? t(`backups.op.${op}`) : op);
 
   const restore = (id: string) =>
@@ -124,9 +129,17 @@ export default function BackupsTab({ home, onRefresh, onDone }: Props) {
                   <td>{formatDate(b.created)}</td>
                   <td>{b.sessions}</td>
                   <td>{formatSize(b.size ?? 0)}</td>
-                  <td>{b.restored ? t('backups.restored') : t('backups.available')}</td>
                   <td>
-                    <button className="b" disabled={b.restored} onClick={() => restore(b.id)}>
+                    {b.restored ? t('backups.restored') : t('backups.available')}
+                    {isForeign(b) && <div className="sub">{folderLabel(b)}</div>}
+                  </td>
+                  <td>
+                    <button
+                      className="b"
+                      disabled={b.restored || isForeign(b)}
+                      title={isForeign(b) ? t('profiles.switchToRestore') : undefined}
+                      onClick={() => restore(b.id)}
+                    >
                       {t('backups.restore')}
                     </button>
                   </td>

@@ -14,9 +14,14 @@ const fileName = "settings.json"
 // Config is the tool's user settings. Language is "", "en" or "ru". Terminal
 // is empty for the OS default, else a command template with {dir} and {cmd}.
 type Config struct {
-	ClaudeDir string `json:"claudeDir"`
-	Language  string `json:"language"`
-	Terminal  string `json:"terminal"`
+	// ClaudeDir is the legacy single folder; Load migrates it into a profile.
+	ClaudeDir string `json:"claudeDir,omitempty"`
+	// Profiles are named Claude folders; ActiveProfile names the one in use
+	// ("" or an unknown name means the default folder).
+	Profiles      []Profile `json:"profiles,omitempty"`
+	ActiveProfile string    `json:"activeProfile,omitempty"`
+	Language      string    `json:"language"`
+	Terminal      string    `json:"terminal"`
 	// BackupDays is how long backups are kept: nil means the default (30),
 	// 0 means keep forever.
 	BackupDays *int `json:"backupDays,omitempty"`
@@ -57,8 +62,11 @@ func Load(toolDir string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	err = json.Unmarshal(b, &c)
-	return c, err
+	if err = json.Unmarshal(b, &c); err != nil {
+		return c, err
+	}
+	c.migrate()
+	return c, nil
 }
 
 // Save writes toolDir/settings.json atomically with mode 0600.

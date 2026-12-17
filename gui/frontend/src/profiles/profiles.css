@@ -1,0 +1,25 @@
+.prof { position: relative; }
+.prof-btn { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.prof-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 50; min-width: 240px; max-width: 380px; padding: 4px; background: #fff; border: 1px solid #0003; border-radius: 8px; box-shadow: 0 6px 20px #0003; }
+.prof-item { display: flex; gap: 6px; align-items: flex-start; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.prof-item:hover, .prof-item:focus { background: #0001; outline: none; }
+.prof-check { width: 12px; flex: none; }
+.prof-text { display: flex; flex-direction: column; min-width: 0; }
+.prof-dir { font-size: 10px; color: #888; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-sep { height: 1px; margin: 4px 2px; background: #0002; }
+
+.dlg .prof-row { display: flex; gap: 6px; align-items: center; padding: 5px 0; border-top: 1px solid #0001; }
+.dlg .prof-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dlg .prof-name { font-weight: 600; }
+.dlg .prof-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg .prof-add { margin-top: 8px; flex-wrap: wrap; }
+.dlg .prof-add .prof-folder { flex: 1; min-width: 80px; color: #777; }
+
+@media (prefers-color-scheme: dark) {
+  .prof-menu { background: #28282b; border-color: #fff3; box-shadow: 0 6px 20px #0008; }
+  .prof-item:hover, .prof-item:focus { background: #fff1; }
+  .prof-dir { color: #999; }
+  .prof-sep { background: #fff2; }
+  .dlg .prof-row { border-color: #fff1; }
+  .dlg .prof-add .prof-folder { color: #aaa; }
+}

@@ -10,14 +10,15 @@ type Tab = 'claude' | 'app' | 'backups';
 
 interface Props {
   home: string;
+  initialSection?: 'profiles';
   onClose: () => void;
   onRefresh: () => void;
   onDone: (r: Applied) => void;
 }
 
-export default function SettingsDialog({ home, onClose, onRefresh, onDone }: Props) {
+export default function SettingsDialog({ home, initialSection, onClose, onRefresh, onDone }: Props) {
   const t = useT();
-  const [tab, setTab] = useState<Tab>('claude');
+  const [tab, setTab] = useState<Tab>(initialSection === 'profiles' ? 'app' : 'claude');
   const tabs: Tab[] = ['claude', 'app', 'backups'];
   return (
     <Dialog
@@ -38,7 +39,7 @@ export default function SettingsDialog({ home, onClose, onRefresh, onDone }: Pro
         ))}
       </div>
       {tab === 'claude' && <ClaudeTab />}
-      {tab === 'app' && <AppTab onClaudeDirChanged={onRefresh} />}
+      {tab === 'app' && <AppTab focusProfiles={initialSection === 'profiles'} onProfilesChanged={onRefresh} />}
       {tab === 'backups' && <BackupsTab home={home} onRefresh={onRefresh} onDone={onDone} />}
     </Dialog>
   );

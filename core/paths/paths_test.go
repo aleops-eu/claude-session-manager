@@ -2,6 +2,7 @@ package paths
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -105,5 +106,50 @@ func TestDetectWith_OverrideWins(t *testing.T) {
 	c, err = DetectWith("")
 	if err != nil || c.ConfigDir != env {
 		t.Fatalf("empty override: %+v, %v", c, err)
+	}
+}
+
+func TestDetectWith_Explicit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if c, err := DetectWith(filepath.Join(home, "x")); err != nil || !c.Explicit {
+		t.Fatalf("override: %+v %v", c, err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "env"))
+	if c, err := DetectWith(""); err != nil || !c.Explicit {
+		t.Fatalf("env: %+v %v", c, err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if c, err := DetectWith(""); err != nil || c.Explicit {
+		t.Fatalf("neither: %+v %v", c, err)
+	}
+}
+
+func TestDetectWith_OverrideIsDefaultFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	def := filepath.Join(home, ".claude")
+	if err := os.MkdirAll(def, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	forms := []string{def, def + string(filepath.Separator)}
+	if err := os.Symlink(def, link); err == nil {
+		forms = append(forms, link)
+	}
+	for _, f := range forms {
+		c, err := DetectWith(f)
+		if err != nil || c.Explicit || c.ConfigDir != def || c.GlobalJSON != filepath.Join(home, ".claude.json") {
+			t.Errorf("DetectWith(%q) = %+v, %v; want default config", f, c, err)
+		}
+	}
+	// An env var pointing at ~/.claude is honoured as-is.
+	t.Setenv("CLAUDE_CONFIG_DIR", def)
+	if c, _ := DetectWith(""); !c.Explicit || c.GlobalJSON != filepath.Join(def, ".claude.json") {
+		t.Errorf("env ~/.claude must stay explicit: %+v", c)
 	}
 }

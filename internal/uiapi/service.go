@@ -48,7 +48,7 @@ func New(toolDir string, run func(launch.Command) error) (*Service, error) {
 	if tcErr != nil {
 		tc = toolconfig.Config{}
 	}
-	cfg, err := paths.DetectWith(tc.ClaudeDir)
+	cfg, err := paths.DetectWith(tc.ActiveDir())
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (s *Service) env() ops.Env {
 }
 
 func (s *Service) rescan() error {
-	ss, err := session.Scan(s.cfg, filepath.Join(s.toolDir, "cache"))
+	ss, err := session.Scan(s.cfg, session.FolderCacheDir(filepath.Join(s.toolDir, "cache"), s.cfg))
 	if err != nil {
 		return err
 	}
@@ -83,6 +83,7 @@ func (s *Service) rescan() error {
 func (s *Service) List() ListResult {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.syncToolLocked()
 	res := ListResult{Rows: []Row{}, ConfigDir: s.cfg.ConfigDir}
 	res.Home, _ = os.UserHomeDir()
 	res.ToolConfigError = s.toolConfigErr
@@ -308,7 +309,11 @@ func (s *Service) Open(id string) error {
 	if s.goos == "linux" && tmpl == "" {
 		tmpl = os.Getenv("TERMINAL")
 	}
-	c, err := launch.TerminalCommand(s.goos, root, id, tmpl, s.lookPath)
+	cfgDir := ""
+	if s.cfg.Explicit {
+		cfgDir = s.cfg.ConfigDir
+	}
+	c, err := launch.TerminalCommand(s.goos, root, id, tmpl, cfgDir, s.lookPath)
 	if err != nil {
 		return err
 	}

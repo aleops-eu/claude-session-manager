@@ -3,6 +3,7 @@ package toolconfig
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -10,12 +11,12 @@ import (
 
 func TestToolconfig_RoundTrip(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "csm")
-	want := Config{ClaudeDir: "/x/.claude", Language: "ru", Terminal: "term {dir} {cmd}"}
+	want := Config{Profiles: []Profile{{Name: "x", ClaudeDir: "/x/.claude"}}, ActiveProfile: "x", Language: "ru", Terminal: "term {dir} {cmd}"}
 	if err := Save(dir, want); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load(dir)
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	if runtime.GOOS != "windows" {
@@ -32,7 +33,7 @@ func TestToolconfig_RoundTrip(t *testing.T) {
 
 func TestToolconfig_MissingFile(t *testing.T) {
 	got, err := Load(t.TempDir())
-	if err != nil || got != (Config{}) {
+	if err != nil || !reflect.DeepEqual(got, Config{}) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }

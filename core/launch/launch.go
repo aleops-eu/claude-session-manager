@@ -4,6 +4,7 @@ package launch
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -19,19 +20,35 @@ type Command struct {
 	Name string
 	Args []string
 	Dir  string
+	// Env holds extra KEY=VALUE entries added to the inherited environment.
+	Env []string
 }
 
 // TerminalCommand returns the command that opens a terminal in dir running
 // `claude --resume <sessionID>`. A non-empty template is split into arguments
 // (single and double quotes are honoured) and {dir} / {cmd} are substituted
 // in a single pass; {cmd} as a whole argument expands to the separate words of
-// the command. On linux a template with neither {dir} nor {cmd} is a terminal
-// program name. lookPath is used to detect available terminals (windows, linux).
-func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string) (string, error)) (Command, error) {
+// the command, inside a larger argument to their shell-quoted joined form.
+// With a configDir (except on windows) the command is prefixed with
+// `env CLAUDE_CONFIG_DIR=<dir>`. On linux a template with neither {dir} nor {cmd} is a terminal
+// program name. A non-empty configDir is passed to claude as CLAUDE_CONFIG_DIR.
+// lookPath is used to detect available terminals (windows, linux).
+func TerminalCommand(goos, dir, sessionID, template, configDir string, lookPath func(string) (string, error)) (Command, error) {
 	if !uuidRe.MatchString(sessionID) {
 		return Command{}, errors.New("invalid session id")
 	}
 	cmdWords := []string{"claude", "--resume", sessionID}
+	var env []string
+	if configDir != "" {
+		env = []string{"CLAUDE_CONFIG_DIR=" + configDir}
+	}
+	// A template's {cmd} carries the folder itself: terminals that hand the
+	// command to an already running instance drop our environment. Windows has
+	// no `env`, so there Command.Env alone carries it.
+	tmplWords := cmdWords
+	if configDir != "" && goos != "windows" {
+		tmplWords = []string{"env", "CLAUDE_CONFIG_DIR=" + configDir, "claude", "--resume", sessionID}
+	}
 	if strings.TrimSpace(template) != "" {
 		words, err := splitArgs(template)
 		if err != nil {
@@ -41,28 +58,38 @@ func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string
 			return Command{}, errors.New("empty terminal template")
 		}
 		if goos == "linux" && !strings.Contains(template, "{cmd}") && !strings.Contains(template, "{dir}") {
-			return linuxCommand(words[0], words[1:], dir, sessionID), nil
+			c := linuxCommand(words[0], words[1:], dir, sessionID, configDir)
+			c.Env = env
+			return c, nil
 		}
-		repl := strings.NewReplacer("{dir}", dir, "{cmd}", strings.Join(cmdWords, " "))
+		joined := make([]string, len(tmplWords))
+		for i, w := range tmplWords {
+			joined[i] = shQuote(w)
+		}
+		repl := strings.NewReplacer("{dir}", dir, "{cmd}", strings.Join(joined, " "))
 		var out []string
 		for _, w := range words {
 			if w == "{cmd}" {
-				out = append(out, cmdWords...)
+				out = append(out, tmplWords...)
 				continue
 			}
 			out = append(out, repl.Replace(w))
 		}
-		return Command{Name: out[0], Args: out[1:], Dir: dir}, nil
+		return Command{Name: out[0], Args: out[1:], Dir: dir, Env: env}, nil
 	}
 	switch goos {
 	case "darwin":
-		sh := "cd -- " + shQuote(dir) + " && claude --resume " + shQuote(sessionID)
+		sh := "cd -- " + shQuote(dir) + " && "
+		if configDir != "" {
+			sh += "CLAUDE_CONFIG_DIR=" + shQuote(configDir) + " "
+		}
+		sh += "claude --resume " + shQuote(sessionID)
 		return Command{Name: "osascript", Args: []string{
 			"-e", `tell application "Terminal" to do script "` + appleScriptEscape(sh) + `"`,
 			"-e", `tell application "Terminal" to activate`,
 		}}, nil
 	case "windows":
-		if lookPath != nil {
+		if lookPath != nil && configDir == "" {
 			if _, err := lookPath("wt.exe"); err == nil {
 				// wt.exe treats ';' as its command separator, so escape it in the dir.
 				wtDir := strings.ReplaceAll(dir, ";", `\;`)
@@ -70,13 +97,15 @@ func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string
 				return Command{Name: "wt.exe", Args: args, Dir: dir}, nil
 			}
 		}
+		// With a config folder wt.exe is skipped: start hands its environment on,
+		// a running Windows Terminal does not.
 		// The directory goes through Command.Dir, never through cmd.exe's parser.
-		return Command{Name: "cmd.exe", Args: append([]string{"/c", "start", "", "cmd.exe", "/k"}, cmdWords...), Dir: dir}, nil
+		return Command{Name: "cmd.exe", Args: append([]string{"/c", "start", "", "cmd.exe", "/k"}, cmdWords...), Dir: dir, Env: env}, nil
 	default:
 		if lookPath != nil {
 			for _, term := range []string{"x-terminal-emulator", "gnome-terminal", "konsole", "xterm"} {
 				if _, err := lookPath(term); err == nil {
-					return linuxCommand(term, nil, dir, sessionID), nil
+					return linuxCommand(term, nil, dir, sessionID, configDir), nil
 				}
 			}
 		}
@@ -85,12 +114,16 @@ func TerminalCommand(goos, dir, sessionID, template string, lookPath func(string
 }
 
 // linuxCommand runs `cd -- dir && exec claude --resume id` through sh inside term.
-func linuxCommand(term string, termArgs []string, dir, sessionID string) Command {
+func linuxCommand(term string, termArgs []string, dir, sessionID, configDir string) Command {
 	flag := "-e"
 	if filepath.Base(term) == "gnome-terminal" {
 		flag = "--"
 	}
-	script := "cd -- " + shQuote(dir) + " && exec claude --resume " + shQuote(sessionID)
+	script := "cd -- " + shQuote(dir) + " && exec "
+	if configDir != "" {
+		script += "env CLAUDE_CONFIG_DIR=" + shQuote(configDir) + " "
+	}
+	script += "claude --resume " + shQuote(sessionID)
 	args := append(append([]string{}, termArgs...), flag, "sh", "-c", script)
 	return Command{Name: term, Args: args}
 }
@@ -111,6 +144,9 @@ func RevealCommand(goos, path string) Command {
 func Run(c Command) error {
 	cmd := exec.Command(c.Name, c.Args...)
 	cmd.Dir = c.Dir
+	if len(c.Env) > 0 {
+		cmd.Env = append(os.Environ(), c.Env...)
+	}
 	prepare(cmd, c)
 	if err := cmd.Start(); err != nil {
 		return err

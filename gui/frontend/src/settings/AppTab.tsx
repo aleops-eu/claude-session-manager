@@ -3,10 +3,13 @@ import * as api from '../api';
 import { setLanguage, tp, useT } from '../i18n';
 import { formatSize } from '../table/model';
 import { errText } from '../dialogs/Dialog';
+import ProfilesSection from '../profiles/ProfilesSection';
 
 interface Props {
-  /** Called after the Claude folder changed so the session list is reloaded. */
-  onClaudeDirChanged: () => void;
+  /** Called after the profiles changed so the session list is reloaded. */
+  onProfilesChanged: () => void;
+  /** Scroll to the profiles section once it is shown. */
+  focusProfiles?: boolean;
 }
 
 type Config = api.toolconfig.Config;
@@ -15,7 +18,7 @@ const DEFAULT_BACKUP_DAYS = 30;
 // Whole numbers only; negatives still go to the backend, which reports the error.
 const VALID_DAYS = /^-?\d+$/;
 
-export default function AppTab({ onClaudeDirChanged }: Props) {
+export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
   const t = useT();
   const [cfg, setCfg] = useState<Config | null>(null);
   const [error, setError] = useState('');
@@ -113,18 +116,6 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
   const onLanguage = async (lang: string) => {
     if (await save({ language: lang })) setLanguage(lang === 'ru' || lang === 'en' ? lang : '');
   };
-  const setDir = async (dir: string) => {
-    if (await save({ claudeDir: dir })) onClaudeDirChanged();
-  };
-  const pickDir = async () => {
-    try {
-      const dir = await api.chooseDirectory(t('settings.claudeDir'));
-      if (dir) await setDir(dir);
-    } catch (e) {
-      setError(errText(e));
-    }
-  };
-
   return (
     <div>
       <div className="field">
@@ -137,21 +128,7 @@ export default function AppTab({ onClaudeDirChanged }: Props) {
           <option value="ru">Русский</option>
         </select>
       </div>
-      <div className="field">
-        <div className="lbl">{t('settings.claudeDir')}</div>
-        <div className="inline">
-          <span className="mono">{cfg.claudeDir || t('settings.auto')}</span>
-          <button className="b" onClick={pickDir}>
-            {t('move.choose')}
-          </button>
-          {cfg.claudeDir !== '' && (
-            <button className="b" onClick={() => setDir('')}>
-              {t('settings.auto')}
-            </button>
-          )}
-        </div>
-        <div className="sub">{t('settings.claudeDir.hint')}</div>
-      </div>
+      <ProfilesSection focus={focusProfiles} onProfilesChanged={onProfilesChanged} />
       <div className="field">
         <div className="lbl">{t('settings.terminal')}</div>
         <div className="inline">

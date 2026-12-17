@@ -33,6 +33,7 @@ type Manifest struct {
 	ID           string     `json:"id"`
 	Op           string     `json:"op"` // delete | delete-data | move | rename
 	Created      time.Time  `json:"created"`
+	ConfigDir    string     `json:"configDir,omitempty"` // Claude folder the backup was taken from
 	Entries      []Entry    `json:"entries"`
 	HistoryLines []byte     `json:"historyLines,omitempty"`
 	Move         *MoveInfo  `json:"move,omitempty"`
@@ -59,7 +60,7 @@ func genID(now time.Time) (string, error) {
 // Missing paths are skipped. A top-level symlink is resolved and its target's
 // content copied (Entry.Orig keeps the given path). On any error the partial
 // backup is removed.
-func Create(toolDir, op string, paths []string) (m *Manifest, err error) {
+func Create(toolDir, op, configDir string, paths []string) (m *Manifest, err error) {
 	now := time.Now()
 	if err = os.MkdirAll(backupsDir(toolDir), 0o755); err != nil {
 		return nil, err
@@ -86,7 +87,7 @@ func Create(toolDir, op string, paths []string) (m *Manifest, err error) {
 			m = nil
 		}
 	}()
-	m = &Manifest{ID: id, Op: op, Created: now, Entries: []Entry{}}
+	m = &Manifest{ID: id, Op: op, ConfigDir: configDir, Created: now, Entries: []Entry{}}
 	n := 0
 	for _, p := range paths {
 		st, lerr := os.Lstat(p)

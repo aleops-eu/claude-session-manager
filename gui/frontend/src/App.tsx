@@ -109,6 +109,7 @@ export default function App() {
         return (
           <SettingsDialog
             home={result?.home ?? ''}
+            initialSection={a.section}
             onClose={close}
             onRefresh={load}
             onDone={(r) => {
