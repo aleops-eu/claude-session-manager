@@ -109,7 +109,6 @@ export default function App() {
         return (
           <SettingsDialog
             home={result?.home ?? ''}
-            configDir={result?.configDir ?? ''}
             initialSection={a.section}
             onClose={close}
             onRefresh={load}

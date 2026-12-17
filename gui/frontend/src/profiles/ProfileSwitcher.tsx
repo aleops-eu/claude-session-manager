@@ -27,12 +27,14 @@ export default function ProfileSwitcher({ reloadKey, onSwitched, onManage, onErr
   const btn = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const root = useRef<HTMLDivElement>(null);
+  // Set while SwitchProfile is pending, so a second choice is ignored.
+  const switching = useRef(false);
 
   useEffect(() => {
     let live = true;
     Promise.resolve(api.Profiles()).then(
       (d) => live && setData(d ?? null),
-      () => {},
+      (e) => live && onError(errText(e)),
     );
     return () => {
       live = false;
@@ -69,12 +71,15 @@ export default function ProfileSwitcher({ reloadKey, onSwitched, onManage, onErr
 
   const choose = async (name: string) => {
     close(true);
-    if (name === active) return;
+    if (name === active || switching.current) return;
+    switching.current = true;
     try {
       await api.SwitchProfile(name);
       onSwitched();
     } catch (e) {
       onError(errText(e));
+    } finally {
+      switching.current = false;
     }
   };
 

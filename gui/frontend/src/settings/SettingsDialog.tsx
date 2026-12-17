@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useT } from '../i18n';
 import Dialog, { type Applied } from '../dialogs/Dialog';
 import AppTab from './AppTab';
@@ -10,21 +10,15 @@ type Tab = 'claude' | 'app' | 'backups';
 
 interface Props {
   home: string;
-  /** The Claude folder the session list currently shows. */
-  configDir?: string;
   initialSection?: 'profiles';
   onClose: () => void;
   onRefresh: () => void;
   onDone: (r: Applied) => void;
 }
 
-export default function SettingsDialog({ home, configDir, initialSection, onClose, onRefresh, onDone }: Props) {
+export default function SettingsDialog({ home, initialSection, onClose, onRefresh, onDone }: Props) {
   const t = useT();
   const [tab, setTab] = useState<Tab>(initialSection === 'profiles' ? 'app' : 'claude');
-  useEffect(() => {
-    if (initialSection !== 'profiles') return;
-    document.getElementById('profiles-section')?.scrollIntoView?.({ block: 'start' });
-  }, [initialSection]);
   const tabs: Tab[] = ['claude', 'app', 'backups'];
   return (
     <Dialog
@@ -45,8 +39,8 @@ export default function SettingsDialog({ home, configDir, initialSection, onClos
         ))}
       </div>
       {tab === 'claude' && <ClaudeTab />}
-      {tab === 'app' && <AppTab onProfilesChanged={onRefresh} />}
-      {tab === 'backups' && <BackupsTab home={home} configDir={configDir} onRefresh={onRefresh} onDone={onDone} />}
+      {tab === 'app' && <AppTab focusProfiles={initialSection === 'profiles'} onProfilesChanged={onRefresh} />}
+      {tab === 'backups' && <BackupsTab home={home} onRefresh={onRefresh} onDone={onDone} />}
     </Dialog>
   );
 }

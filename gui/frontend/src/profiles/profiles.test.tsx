@@ -75,6 +75,32 @@ describe('ProfileSwitcher', () => {
     expect(p.onManage).toHaveBeenCalled();
   });
 
+  it('reports a profiles load error', async () => {
+    vi.mocked(api.Profiles).mockRejectedValue('cannot read settings');
+    const p = sw();
+    await waitFor(() => expect(p.onError).toHaveBeenCalledWith('cannot read settings'));
+  });
+
+  it('ignores a second choice while a switch is in flight', async () => {
+    let finish: () => void = () => {};
+    vi.mocked(api.SwitchProfile).mockReturnValue(new Promise<void>((r) => (finish = r)));
+    const p = sw();
+    const btn = await screen.findByRole('button', { name: /Default/ });
+    fireEvent.click(btn);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /work/ }));
+    fireEvent.click(btn);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /lab/ }));
+    expect(api.SwitchProfile).toHaveBeenCalledTimes(1);
+    expect(api.SwitchProfile).toHaveBeenCalledWith('work');
+    finish();
+    await waitFor(() => expect(p.onSwitched).toHaveBeenCalledTimes(1));
+    // Once settled, choosing works again.
+    vi.mocked(api.SwitchProfile).mockResolvedValue(undefined);
+    fireEvent.click(btn);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /lab/ }));
+    await waitFor(() => expect(api.SwitchProfile).toHaveBeenCalledTimes(2));
+  });
+
   it('reports a switch error', async () => {
     vi.mocked(api.SwitchProfile).mockRejectedValue('boom');
     const p = sw();
@@ -86,6 +112,21 @@ describe('ProfileSwitcher', () => {
 });
 
 describe('ProfilesSection', () => {
+  it('scrolls itself into view on mount when focused', async () => {
+    const spy = vi.fn();
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      const { unmount } = render(<ProfilesSection onProfilesChanged={() => {}} />);
+      expect(spy).not.toHaveBeenCalled();
+      unmount();
+      render(<ProfilesSection focus onProfilesChanged={() => {}} />);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = orig;
+    }
+  });
+
   it('Add is disabled until name and folder are set, then adds', async () => {
     const changed = vi.fn();
     vi.mocked(api.chooseDirectory).mockResolvedValue('/n/.claude');
@@ -146,16 +187,19 @@ describe('ProfilesSection', () => {
 });
 
 describe('BackupsTab profiles', () => {
+  const base = { op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, size: 1 };
   const backups = [
-    { id: 'b1', op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, size: 1, configDir: '/w/.claude' },
-    { id: 'b2', op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, size: 1, configDir: '/x/.claude' },
-    { id: 'b3', op: 'delete', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, size: 1, configDir: '/home/.claude' },
+    { ...base, id: 'b1', configDir: '/w/.claude', foreign: true, profileName: 'work' },
+    { ...base, id: 'b2', configDir: '/x/.claude', foreign: true, profileName: '' },
+    // Same folder spelled differently: the server decides, not a string compare.
+    { ...base, id: 'b3', configDir: '/HOME/.claude/', foreign: false, profileName: '' },
   ];
-  it('labels foreign backups and disables Restore', async () => {
+  it('labels foreign backups and disables Restore using the server fields', async () => {
     vi.mocked(api.Backups).mockResolvedValue(backups as never);
-    render(<BackupsTab home="/h" configDir="/home/.claude" onRefresh={() => {}} onDone={() => {}} />);
+    render(<BackupsTab home="/h" onRefresh={() => {}} onDone={() => {}} />);
     expect(await screen.findByText('Profile: work')).toBeTruthy();
     expect(screen.getByText('/x/.claude')).toBeTruthy();
+    expect(screen.queryByText('/HOME/.claude/')).toBeNull();
     const restores = screen.getAllByRole('button', { name: 'Restore…' }) as HTMLButtonElement[];
     expect(restores.map((b) => b.disabled)).toEqual([true, true, false]);
     expect(restores[0].title).toBe('Switch to this profile to restore');

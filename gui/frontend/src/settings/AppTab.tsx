@@ -8,6 +8,8 @@ import ProfilesSection from '../profiles/ProfilesSection';
 interface Props {
   /** Called after the profiles changed so the session list is reloaded. */
   onProfilesChanged: () => void;
+  /** Scroll to the profiles section once it is shown. */
+  focusProfiles?: boolean;
 }
 
 type Config = api.toolconfig.Config;
@@ -16,7 +18,7 @@ const DEFAULT_BACKUP_DAYS = 30;
 // Whole numbers only; negatives still go to the backend, which reports the error.
 const VALID_DAYS = /^-?\d+$/;
 
-export default function AppTab({ onProfilesChanged }: Props) {
+export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
   const t = useT();
   const [cfg, setCfg] = useState<Config | null>(null);
   const [error, setError] = useState('');
@@ -126,7 +128,7 @@ export default function AppTab({ onProfilesChanged }: Props) {
           <option value="ru">Русский</option>
         </select>
       </div>
-      <ProfilesSection onProfilesChanged={onProfilesChanged} />
+      <ProfilesSection focus={focusProfiles} onProfilesChanged={onProfilesChanged} />
       <div className="field">
         <div className="lbl">{t('settings.terminal')}</div>
         <div className="inline">

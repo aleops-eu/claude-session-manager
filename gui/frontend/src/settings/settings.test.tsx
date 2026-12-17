@@ -78,6 +78,20 @@ describe('SettingsDialog', () => {
     expect(api.SetToolConfig).toHaveBeenCalledWith({ ...cfg, language: 'ru' });
   });
 
+  it('scrolls to the profiles section once it has mounted', async () => {
+    const spy = vi.fn();
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      render(<SettingsDialog home="/h" initialSection="profiles" onClose={() => {}} onRefresh={() => {}} onDone={() => {}} />);
+      await screen.findByLabelText('Name');
+      expect(spy).toHaveBeenCalled();
+      expect(spy.mock.contexts[0]).toBe(document.getElementById('profiles-section'));
+    } finally {
+      Element.prototype.scrollIntoView = orig;
+    }
+  });
+
   it('opens on the profiles section and changing profiles reloads the list', async () => {
     const onRefresh = vi.fn();
     vi.mocked(api.chooseDirectory).mockResolvedValue('/other/.claude');

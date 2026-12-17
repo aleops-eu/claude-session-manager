@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api';
 import { useT } from '../i18n';
 import Dialog, { errText } from '../dialogs/Dialog';
@@ -7,10 +7,16 @@ import './profiles.css';
 interface Props {
   /** Called after any change so the session list and switcher reload. */
   onProfilesChanged: () => void;
+  /** Scroll the section into view when it mounts (Settings opened from the switcher). */
+  focus?: boolean;
 }
 
-export default function ProfilesSection({ onProfilesChanged }: Props) {
+export default function ProfilesSection({ onProfilesChanged, focus }: Props) {
   const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus) ref.current?.scrollIntoView?.({ block: 'start' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [list, setList] = useState<api.uiapi.ProfileDTO[]>([]);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
@@ -79,7 +85,7 @@ export default function ProfilesSection({ onProfilesChanged }: Props) {
   };
 
   return (
-    <div className="field profiles-section" id="profiles-section">
+    <div className="field profiles-section" id="profiles-section" ref={ref}>
       <div className="lbl">{t('profiles.title')}</div>
       {list.map((p) => (
         <div className="prof-row" key={p.name}>

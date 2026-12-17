@@ -7,13 +7,11 @@ import RestoreDialog from '../dialogs/RestoreDialog';
 
 interface Props {
   home: string;
-  /** The Claude folder the session list currently shows; backups from another folder cannot be restored here. */
-  configDir?: string;
   onRefresh: () => void;
   onDone: (r: Applied) => void;
 }
 
-export default function BackupsTab({ home, configDir, onRefresh, onDone }: Props) {
+export default function BackupsTab({ home, onRefresh, onDone }: Props) {
   const t = useT();
   const [list, setList] = useState<api.uiapi.BackupDTO[] | null>(null);
   const [error, setError] = useState('');
@@ -22,7 +20,6 @@ export default function BackupsTab({ home, configDir, onRefresh, onDone }: Props
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [profiles, setProfiles] = useState<api.uiapi.ProfileDTO[]>([]);
 
   const load = useCallback(
     () =>
@@ -37,18 +34,12 @@ export default function BackupsTab({ home, configDir, onRefresh, onDone }: Props
   );
   useEffect(() => {
     load();
-    Promise.resolve(api.Profiles()).then(
-      (d) => setProfiles(d?.profiles ?? []),
-      () => {},
-    );
   }, [load]);
 
-  const norm = (p: string) => p.replace(/[\\/]+$/, '');
-  const isForeign = (b: api.uiapi.BackupDTO) => !!b.configDir && !!configDir && norm(b.configDir) !== norm(configDir);
-  const folderLabel = (dir: string) => {
-    const p = profiles.find((x) => norm(x.claudeDir) === norm(dir));
-    return p ? t('profiles.otherProfile', { name: p.name }) : dir;
-  };
+  // Backups from another Claude folder can't be restored here; the backend
+  // decides which those are and which profile they belong to.
+  const isForeign = (b: api.uiapi.BackupDTO) => !!b.foreign;
+  const folderLabel = (b: api.uiapi.BackupDTO) => (b.profileName ? t('profiles.otherProfile', { name: b.profileName }) : b.configDir);
 
   const opLabel = (op: string) => (['delete', 'delete-data', 'move', 'rename'].includes(op) ? t(`backups.op.${op}`) : op);
 
@@ -140,7 +131,7 @@ export default function BackupsTab({ home, configDir, onRefresh, onDone }: Props
                   <td>{formatSize(b.size ?? 0)}</td>
                   <td>
                     {b.restored ? t('backups.restored') : t('backups.available')}
-                    {isForeign(b) && <div className="sub">{folderLabel(b.configDir)}</div>}
+                    {isForeign(b) && <div className="sub">{folderLabel(b)}</div>}
                   </td>
                   <td>
                     <button
