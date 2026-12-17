@@ -49,10 +49,11 @@ type app struct {
 	runClaude func(dir string, args, env []string) error
 	trash     func(path string) error // nil: the OS trash
 
-	httpClient *http.Client           // nil: update.NewClient(update.DefaultAllow)
-	exePath    func() (string, error) // nil: the running binary
-	now        func() time.Time       // nil: time.Now
-	errIsTTY   func() bool            // nil: no passive update notice
+	httpClient    *http.Client           // nil: update.NewClient(update.DefaultAllow)
+	exePath       func() (string, error) // nil: the running binary
+	now           func() time.Time       // nil: time.Now
+	latestTimeout time.Duration          // 0: 30s; bounds only the release lookup
+	errIsTTY      func() bool            // nil: no passive update notice
 
 	reader     *bufio.Reader
 	yes        bool

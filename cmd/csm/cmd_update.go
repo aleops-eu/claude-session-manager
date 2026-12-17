@@ -73,9 +73,13 @@ func (a *app) updateCmd() *cobra.Command {
 				a.printf("development build; updates are disabled\n")
 				return nil
 			}
-			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
-			defer cancel()
-			rel, err := update.Latest(ctx, a.client())
+			lt := a.latestTimeout
+			if lt == 0 {
+				lt = 30 * time.Second
+			}
+			lctx, lcancel := context.WithTimeout(cmd.Context(), lt)
+			rel, err := update.Latest(lctx, a.client())
+			lcancel()
 			if err != nil {
 				return err
 			}
@@ -102,6 +106,9 @@ func (a *app) updateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// A fresh context: the prompt above may have taken a long time.
+			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
+			defer cancel()
 			if err := update.InstallCLI(ctx, a.client(), rel, exe, runtime.GOOS, runtime.GOARCH); err != nil {
 				if errors.Is(err, update.ErrNotInstallable) {
 					a.printf("%s is available but cannot be installed automatically: %v. Download it from %s\n", rel.Version, err, rel.PageURL)

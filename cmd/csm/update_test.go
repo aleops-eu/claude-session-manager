@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,6 +40,8 @@ type updEnv struct {
 	client *http.Client
 	now    time.Time
 	errTTY bool
+	delay  time.Duration // stdin answers only after this long
+	lt     time.Duration
 }
 
 // newUpdEnv serves a fake latest release (tag v<latest>) and sets version.
@@ -88,7 +91,11 @@ func newUpdEnv(t *testing.T, current, latest string) *updEnv {
 
 func (e *updEnv) run(args ...string) (string, string, int) {
 	var out, errb bytes.Buffer
-	a := &app{in: strings.NewReader(e.stdin), out: &out, err: &errb, isTTY: func() bool { return e.tty },
+	var in io.Reader = strings.NewReader(e.stdin)
+	if e.delay > 0 {
+		in = slowReader{in, e.delay}
+	}
+	a := &app{in: in, latestTimeout: e.lt, out: &out, err: &errb, isTTY: func() bool { return e.tty },
 		httpClient: e.client, exePath: func() (string, error) { return e.exe, nil },
 		now: func() time.Time { return e.now }, errIsTTY: func() bool { return e.errTTY }}
 	code := a.execute(args)
@@ -188,5 +195,44 @@ func TestNotice_Suppressed(t *testing.T) {
 	e.run("update", "--check")
 	if _, errs, _ := e.run("update", "--check"); strings.Contains(errs, "new version") {
 		t.Errorf("update cmd: %q", errs)
+	}
+}
+
+type slowReader struct {
+	r io.Reader
+	d time.Duration
+}
+
+func (s slowReader) Read(p []byte) (int, error) { time.Sleep(s.d); return s.r.Read(p) }
+
+func TestUpdate_SlowConfirmStillInstalls(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture is a tar.gz")
+	}
+	e := newUpdEnv(t, "0.3.0", "0.3.1")
+	e.tty, e.stdin = true, "y\n"
+	e.lt, e.delay = 100*time.Millisecond, 400*time.Millisecond
+	out, _, code := e.run("update")
+	if code != 0 || !strings.Contains(out, "Installed 0.3.1") {
+		t.Fatalf("code %d out %q", code, out)
+	}
+	if b, _ := os.ReadFile(e.exe); string(b) != "new" {
+		t.Errorf("exe = %q", b)
+	}
+}
+
+func TestNotice_NotForUpdateCommand(t *testing.T) {
+	e := newUpdEnv(t, "0.3.1", "0.3.1")
+	_, errs, code := e.run("update", "-y")
+	if code != 0 || strings.Contains(errs, "new version") {
+		t.Errorf("code %d stderr %q", code, errs)
+	}
+	// Fresh state must not have been consumed by the notice path.
+	e2 := newUpdEnv(t, "0.3.0", "0.3.1")
+	e2.tty = true
+	e2.stdin = "n\n"
+	_, errs, _ = e2.run("update")
+	if strings.Contains(errs, "new version") {
+		t.Errorf("update printed notice: %q", errs)
 	}
 }
