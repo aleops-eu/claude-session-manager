@@ -107,3 +107,21 @@ func TestDetectWith_OverrideWins(t *testing.T) {
 		t.Fatalf("empty override: %+v, %v", c, err)
 	}
 }
+
+func TestDetectWith_Explicit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if c, err := DetectWith(filepath.Join(home, "x")); err != nil || !c.Explicit {
+		t.Fatalf("override: %+v %v", c, err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "env"))
+	if c, err := DetectWith(""); err != nil || !c.Explicit {
+		t.Fatalf("env: %+v %v", c, err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if c, err := DetectWith(""); err != nil || c.Explicit {
+		t.Fatalf("neither: %+v %v", c, err)
+	}
+}

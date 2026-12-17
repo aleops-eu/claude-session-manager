@@ -141,7 +141,7 @@ func TestToolConfig_ClaudeDirSwitch(t *testing.T) {
 		t.Fatalf("list = %+v", res)
 	}
 	saved, err := toolconfig.Load(h.svc.toolDir)
-	if err != nil || saved.ClaudeDir != c.ClaudeDir || saved.Language != "ru" {
+	if err != nil || saved.ActiveDir() != c.ClaudeDir || saved.Language != "ru" {
 		t.Fatalf("saved = %+v, %v", saved, err)
 	}
 }

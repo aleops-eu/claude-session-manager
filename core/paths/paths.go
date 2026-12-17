@@ -18,6 +18,9 @@ const maxEncodedLen = 200
 type Config struct {
 	ConfigDir  string
 	GlobalJSON string
+	// Explicit is true when the location came from an override or
+	// $CLAUDE_CONFIG_DIR rather than the ~/.claude default.
+	Explicit bool
 }
 
 // Detect resolves CONFIG_DIR: $CLAUDE_CONFIG_DIR, else ~/.claude. The global
@@ -36,7 +39,7 @@ func DetectWith(override string) (Config, error) {
 		if abs, err := filepath.Abs(d); err == nil {
 			d = abs
 		}
-		return Config{ConfigDir: d, GlobalJSON: filepath.Join(d, ".claude.json")}, nil
+		return Config{ConfigDir: d, GlobalJSON: filepath.Join(d, ".claude.json"), Explicit: true}, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
