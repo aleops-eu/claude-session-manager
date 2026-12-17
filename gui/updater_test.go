@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -193,5 +194,57 @@ func TestVersion(t *testing.T) {
 	u, _, _ := newTestUpdater(t, "0.3.0")
 	if u.Version() != "0.3.0" {
 		t.Fatal(u.Version())
+	}
+}
+
+func TestInstallRejectsConcurrentCall(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	u.quit = func() {}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	u.install = func(context.Context, update.Release, update.GUITarget) (func() error, error) {
+		calls.Add(1)
+		close(entered)
+		<-release
+		return func() error { return nil }, nil
+	}
+	done := make(chan error, 1)
+	go func() { done <- u.Install() }()
+	<-entered
+	if err := u.Install(); err == nil {
+		t.Fatal("second concurrent Install succeeded")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Install(); err == nil {
+		t.Fatal("Install after a successful install (quit pending) succeeded")
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("installer called %d times, want 1", n)
+	}
+}
+
+func TestInstallRetryAfterFailure(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.0")
+	u.quit = func() {}
+	calls := 0
+	u.install = func(context.Context, update.Release, update.GUITarget) (func() error, error) {
+		calls++
+		if calls == 1 {
+			return nil, errors.New("network down")
+		}
+		return func() error { return nil }, nil
+	}
+	if err := u.Install(); err == nil {
+		t.Fatal("first install should fail")
+	}
+	if err := u.Install(); err != nil {
+		t.Fatalf("retry rejected: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d", calls)
 	}
 }

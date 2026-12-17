@@ -107,9 +107,10 @@ Section
 
     !insertmacro wails.writeUninstaller
 
-    # After a silent (in-app) update, start the new version.
+    # After a silent (in-app) update, start the new version. Going through
+    # explorer.exe starts it un-elevated, as the logged-in user.
     IfSilent 0 +2
-    Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}"'
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'
 SectionEnd
 
 Section "uninstall"

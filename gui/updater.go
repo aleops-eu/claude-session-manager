@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -37,6 +38,9 @@ type Updater struct {
 	toolDir string
 	version string
 	goarch  string
+	// installing is set while an install runs and stays set after a
+	// successful one (the app is about to quit).
+	installing atomic.Bool
 
 	now     func() time.Time
 	latest  func(ctx context.Context) (update.Release, error)
@@ -157,7 +161,15 @@ func (u *Updater) Skip(v string) error {
 // Install downloads and installs the latest release, starts it and quits.
 // An error starting with "manual:" means the user should download it from
 // the release page instead.
-func (u *Updater) Install() error {
+func (u *Updater) Install() (err error) {
+	if !u.installing.CompareAndSwap(false, true) {
+		return errors.New("an update is already being installed")
+	}
+	defer func() {
+		if err != nil {
+			u.installing.Store(false)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(u.context(), 15*time.Minute)
 	defer cancel()
 	rel, err := u.latest(ctx)
