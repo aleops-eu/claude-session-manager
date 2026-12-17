@@ -47,8 +47,9 @@ type app struct {
 	runClaude func(dir string, args, env []string) error
 	trash     func(path string) error // nil: the OS trash
 
-	reader *bufio.Reader
-	yes    bool
+	reader  *bufio.Reader
+	yes     bool
+	profile string
 
 	cfg     paths.Config
 	toolDir string
@@ -99,16 +100,36 @@ func (a *app) rootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := paths.Detect()
-			if err != nil {
-				return err
-			}
 			td, err := appname.ToolDir()
 			if err != nil {
 				return err
 			}
+			tc, tcErr := toolconfig.Load(td)
+			var cfg paths.Config
+			switch {
+			case cmd.Flags().Changed("profile"):
+				if tcErr != nil {
+					return tcErr
+				}
+				dir := ""
+				if a.profile != "default" {
+					d, ok := tc.ProfileDir(a.profile)
+					if !ok {
+						return &exitErr{code: exitBlocked, msg: "unknown profile: " + a.profile}
+					}
+					dir = d
+				}
+				cfg, err = paths.DetectWith(dir)
+			case os.Getenv("CLAUDE_CONFIG_DIR") != "" || tcErr != nil:
+				cfg, err = paths.Detect()
+			default:
+				cfg, err = paths.DetectWith(tc.ActiveDir())
+			}
+			if err != nil {
+				return err
+			}
 			a.cfg, a.toolDir = cfg, td
-			if tc, err := toolconfig.Load(td); err == nil {
+			if tcErr == nil {
 				if days := tc.EffectiveBackupDays(); days > 0 {
 					_ = backup.Prune(td, days)
 				}
@@ -117,7 +138,8 @@ func (a *app) rootCmd() *cobra.Command {
 		},
 	}
 	root.PersistentFlags().BoolVarP(&a.yes, "yes", "y", false, "skip the confirmation prompt (never implies --yes-all-sessions)")
-	root.AddCommand(a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd())
+	root.PersistentFlags().StringVar(&a.profile, "profile", "", "use the named profile for this run (default: the default folder)")
+	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd())
 	return root
 }
 
