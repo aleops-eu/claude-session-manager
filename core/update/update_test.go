@@ -248,3 +248,9 @@ func TestState(t *testing.T) {
 		t.Fatal("25h not due")
 	}
 }
+
+func TestEmbeddedPublicKey(t *testing.T) {
+	if len(PublicKey) != ed25519.PublicKeySize {
+		t.Fatalf("embedded public key is %d bytes, want %d", len(PublicKey), ed25519.PublicKeySize)
+	}
+}
