@@ -3,6 +3,8 @@
 import {uiapi} from '../models';
 import {toolconfig} from '../models';
 
+export function AddProfile(arg1:string,arg2:string):Promise<void>;
+
 export function Apply(arg1:uiapi.ApplyRequest):Promise<uiapi.ApplyResult>;
 
 export function Backups():Promise<Array<uiapi.BackupDTO>>;
@@ -33,8 +35,16 @@ export function PlanRename(arg1:string,arg2:string):Promise<uiapi.PlanDTO>;
 
 export function PlanRestore(arg1:string):Promise<uiapi.PlanDTO>;
 
+export function Profiles():Promise<uiapi.ProfilesDTO>;
+
+export function RemoveProfile(arg1:string):Promise<void>;
+
+export function RenameProfile(arg1:string,arg2:string):Promise<void>;
+
 export function Reveal(arg1:string):Promise<void>;
 
 export function SetClaudeSetting(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function SetToolConfig(arg1:toolconfig.Config):Promise<void>;
+
+export function SwitchProfile(arg1:string):Promise<void>;

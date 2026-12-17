@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexleyn/csm/core/paths"
 	"github.com/alexleyn/csm/core/settings"
 	"github.com/alexleyn/csm/core/toolconfig"
 )
@@ -104,9 +103,9 @@ func (s *Service) GetToolConfig() toolconfig.Config {
 	return s.tool
 }
 
-// SetToolConfig saves the tool settings. A changed ClaudeDir is re-detected
-// first (nothing is saved if it is invalid) and the session cache is dropped,
-// so the next List scans the new folder.
+// SetToolConfig saves the tool settings. Profiles and the active profile are
+// owned by the profile methods, so they are kept from the current settings;
+// the legacy ClaudeDir is never written. It does not change the folder.
 func (s *Service) SetToolConfig(c toolconfig.Config) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,19 +114,13 @@ func (s *Service) SetToolConfig(c toolconfig.Config) error {
 			return err
 		}
 	}
-	cfg, err := paths.DetectWith(c.ClaudeDir)
-	if err != nil {
-		return err
-	}
+	c.Profiles = s.tool.Profiles
+	c.ActiveProfile = s.tool.ActiveProfile
+	c.ClaudeDir = ""
 	if err := toolconfig.Save(s.toolDir, c); err != nil {
 		return err
 	}
 	s.tool = c
 	s.toolConfigErr = "" // saving overwrote any unreadable file
-	if cfg.ConfigDir != s.cfg.ConfigDir {
-		s.cfg = cfg
-		s.sessions = nil
-		s.plans.clear() // plans were made against the old folder
-	}
 	return nil
 }

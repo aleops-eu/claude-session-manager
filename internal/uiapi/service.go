@@ -48,7 +48,7 @@ func New(toolDir string, run func(launch.Command) error) (*Service, error) {
 	if tcErr != nil {
 		tc = toolconfig.Config{}
 	}
-	cfg, err := paths.DetectWith(tc.ClaudeDir)
+	cfg, err := paths.DetectWith(tc.ActiveDir())
 	if err != nil {
 		return nil, err
 	}

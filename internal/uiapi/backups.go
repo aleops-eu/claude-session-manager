@@ -21,6 +21,7 @@ type BackupDTO struct {
 	Restored    bool   `json:"restored"`
 	TrashedRoot string `json:"trashedRoot"`
 	Size        int64  `json:"size"`
+	ConfigDir   string `json:"configDir"`
 }
 
 // DeleteBackupsResult reports which backups were moved to the Trash; Error is
@@ -61,7 +62,7 @@ func (s *Service) Backups() ([]BackupDTO, error) {
 		size, _ := backup.Size(toolDir, m.ID) // measured outside the lock; best effort
 		out = append(out, BackupDTO{
 			ID: m.ID, Op: m.Op, Created: m.Created.Format(time.RFC3339),
-			Sessions: sessionCount(m), Restored: m.RestoredAt != nil, TrashedRoot: m.TrashedRoot, Size: size,
+			Sessions: sessionCount(m), Restored: m.RestoredAt != nil, TrashedRoot: m.TrashedRoot, Size: size, ConfigDir: m.ConfigDir,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Created > out[j].Created })

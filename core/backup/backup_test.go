@@ -22,7 +22,7 @@ func TestCreateAndLoad(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "sub", "b.txt"), []byte("bee"), 0o644)
 	os.Symlink("b.txt", filepath.Join(d, "sub", "link"))
 
-	m, err := Create(tool, "delete", []string{f, d, filepath.Join(src, "missing")})
+	m, err := Create(tool, "delete", "", []string{f, d, filepath.Join(src, "missing")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestCreateErrorRemovesPartial(t *testing.T) {
 	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
 		t.Skip("needs unix permissions (non-root)")
 	}
-	if _, err := Create(tool, "delete", []string{f}); err == nil {
+	if _, err := Create(tool, "delete", "", []string{f}); err == nil {
 		t.Fatal("expected error")
 	}
 	ents, _ := os.ReadDir(filepath.Join(tool, "backups"))
@@ -114,7 +114,7 @@ func TestPrune(t *testing.T) {
 
 func TestCreateIDCollision(t *testing.T) {
 	tool := t.TempDir()
-	first, err := Create(tool, "delete", nil)
+	first, err := Create(tool, "delete", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestCreateIDCollision(t *testing.T) {
 	}
 	src := filepath.Join(t.TempDir(), "f")
 	os.WriteFile(src, []byte("x"), 0o644)
-	m, err := Create(tool, "delete", []string{src})
+	m, err := Create(tool, "delete", "", []string{src})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestCreateTopLevelSymlinkCopiesContent(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Skip("no symlinks")
 	}
-	m, err := Create(tool, "move", []string{link})
+	m, err := Create(tool, "move", "", []string{link})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -394,7 +394,7 @@ func ApplyMove(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 		return nil, blockedErr(bs)
 	}
 	files := transcriptFiles(p)
-	m, err := backup.Create(env.ToolDir, "move", append(append([]string(nil), files...), env.Cfg.HistoryFile(), env.Cfg.GlobalJSON))
+	m, err := backup.Create(env.ToolDir, "move", env.Cfg.ConfigDir, append(append([]string(nil), files...), env.Cfg.HistoryFile(), env.Cfg.GlobalJSON))
 	if err != nil {
 		return nil, fmt.Errorf("backup: %w", err)
 	}
