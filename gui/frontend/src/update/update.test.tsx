@@ -49,6 +49,34 @@ describe('UpdateBanner', () => {
     expect(api.OpenPage).not.toHaveBeenCalled();
   });
 
+  it('the install error is an alert', async () => {
+    vi.mocked(api.Install).mockRejectedValue(new Error('bad signature'));
+    render(<UpdateBanner info={info()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Update failed: bad signature');
+  });
+
+  it('a cancelled: error says the update was cancelled', async () => {
+    vi.mocked(api.Install).mockRejectedValue('cancelled: the update was cancelled');
+    render(<UpdateBanner info={info()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The update was cancelled');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(api.OpenPage).not.toHaveBeenCalled();
+  });
+
+  it('shows Downloading… and disables the buttons while installing', async () => {
+    let finish: (v?: unknown) => void = () => {};
+    vi.mocked(api.Install).mockReturnValue(new Promise((r) => (finish = r)) as never);
+    render(<UpdateBanner info={info()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    const busy = (await screen.findByRole('button', { name: 'Downloading…' })) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Release notes' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Later' }) as HTMLButtonElement).disabled).toBe(true);
+    finish();
+  });
+
   it('Later skips the version and hides the banner', async () => {
     render(<UpdateBanner info={info()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Later' }));
@@ -108,10 +136,21 @@ describe('Settings updates section', () => {
     await waitFor(() => expect(api.Install).toHaveBeenCalled());
   });
 
-  it('Check now shows the error', async () => {
+  it('Check now shows the error as an alert', async () => {
     vi.mocked(api.Check).mockResolvedValue(info({ available: false, error: 'offline' }));
     render(<AppTab onProfilesChanged={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Check now' }));
-    expect(await screen.findByText('offline')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe('offline');
+  });
+
+  it('shows Downloading… and disables the buttons while installing', async () => {
+    vi.mocked(api.Check).mockResolvedValue(info());
+    vi.mocked(api.Install).mockReturnValue(new Promise(() => {}) as never);
+    render(<AppTab onProfilesChanged={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Update' }));
+    const busy = (await screen.findByRole('button', { name: 'Downloading…' })) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Release notes' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

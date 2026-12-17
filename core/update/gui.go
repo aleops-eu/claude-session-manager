@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -95,6 +96,37 @@ var codesignInfo = func(app string) (string, error) {
 // replace it.
 var startDetached = startDetachedOS
 
+// launchInstaller starts the Windows setup.exe. It needs administrator
+// rights, so on Windows it goes through ShellExecute and shows the UAC
+// prompt. Set per OS; tests replace it.
+var launchInstaller = launchInstallerOS
+
+// errorCancelled is Windows' ERROR_CANCELLED, returned when the user
+// declines the UAC prompt.
+const errorCancelled = syscall.Errno(1223)
+
+var (
+	// ErrInstallCancelled means the user declined to run the installer.
+	ErrInstallCancelled = errors.New("the update was cancelled")
+	// ErrInstallerFailed means the installer could not be started.
+	ErrInstallerFailed = errors.New("the installer could not be started")
+)
+
+// startInstaller runs the downloaded installer silently, mapping a declined
+// UAC prompt to ErrInstallCancelled and any other failure to
+// ErrInstallerFailed.
+func startInstaller(file string) error {
+	err := launchInstaller(file, "/S")
+	if err == nil {
+		return nil
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) && errno == errorCancelled {
+		return ErrInstallCancelled
+	}
+	return fmt.Errorf("%w: %v", ErrInstallerFailed, err)
+}
+
 // teamID extracts TeamIdentifier= from codesign -dv output.
 func teamID(out string) string {
 	for _, line := range strings.Split(out, "\n") {
@@ -158,7 +190,7 @@ func InstallGUI(ctx context.Context, c *http.Client, rel Release, current string
 		return func() error { return startDetached(p) }, nil
 	default: // GUIWindowsInstaller: the installer replaces and restarts the app.
 		keep = true
-		return func() error { return startDetached(file, "/S") }, nil
+		return func() error { return startInstaller(file) }, nil
 	}
 }
 

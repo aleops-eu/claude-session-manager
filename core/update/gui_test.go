@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -303,12 +304,18 @@ func TestInstallGUI_WindowsInstaller(t *testing.T) {
 	t.Setenv("TMP", tmp)
 	t.Setenv("TEMP", tmp)
 	var started []string
-	old := startDetached
-	startDetached = func(name string, args ...string) error {
+	old := launchInstaller
+	launchInstaller = func(name string, args ...string) error {
 		started = append([]string{name}, args...)
 		return nil
 	}
-	t.Cleanup(func() { startDetached = old })
+	t.Cleanup(func() { launchInstaller = old })
+	oldDetached := startDetached
+	startDetached = func(string, ...string) error {
+		t.Fatal("the Windows installer must go through launchInstaller (UAC), not startDetached")
+		return nil
+	}
+	t.Cleanup(func() { startDetached = oldDetached })
 
 	target := GUITarget{GUIWindowsInstaller, t.TempDir()}
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "amd64"), []byte("setup"))
@@ -364,4 +371,40 @@ type countingRT struct {
 func (c countingRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	*c.n++
 	return c.rt.RoundTrip(r)
+}
+
+func TestStartInstallerErrors(t *testing.T) {
+	old := launchInstaller
+	t.Cleanup(func() { launchInstaller = old })
+	tests := []struct {
+		name      string
+		err       error
+		cancelled bool
+		failed    bool
+	}{
+		{"ok", nil, false, false},
+		{"uac cancelled", syscall.Errno(1223), true, false},
+		{"wrapped cancel", fmt.Errorf("shell: %w", syscall.Errno(1223)), true, false},
+		{"access denied", syscall.Errno(5), false, true},
+		{"other", errors.New("boom"), false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			launchInstaller = func(name string, args ...string) error {
+				got = append([]string{name}, args...)
+				return tt.err
+			}
+			err := startInstaller(`C:\tmp\setup.exe`)
+			if strings.Join(got, " ") != `C:\tmp\setup.exe /S` {
+				t.Fatalf("launched %q", got)
+			}
+			if errors.Is(err, ErrInstallCancelled) != tt.cancelled || errors.Is(err, ErrInstallerFailed) != tt.failed {
+				t.Fatalf("err = %v", err)
+			}
+			if tt.err == nil && err != nil {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
 }

@@ -9,6 +9,7 @@ type Info = api.main.UpdateInfo;
 export function useUpdateActions(info: Info) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [cancelled, setCancelled] = useState(false);
 
   const openPage = () => {
     Promise.resolve(api.OpenPage(info.pageUrl)).catch(() => {});
@@ -17,29 +18,33 @@ export function useUpdateActions(info: Info) {
   const install = async () => {
     setBusy(true);
     setError('');
+    setCancelled(false);
     try {
       await api.Install();
       // On success the app quits; stay in the busy state until it does.
     } catch (e) {
       const msg = errText(e).replace(/^Error:\s*/, '');
       if (msg.startsWith('manual:')) openPage();
+      else if (msg.startsWith('cancelled:')) setCancelled(true);
       else setError(msg);
       setBusy(false);
     }
   };
 
-  return { busy, error, install, openPage };
+  return { busy, error, cancelled, install, openPage };
 }
 
 export function UpdateButtons({ info, onLater }: { info: Info; onLater?: () => void }) {
   const t = useT();
-  const { busy, error, install, openPage } = useUpdateActions(info);
+  const { busy, error, cancelled, install, openPage } = useUpdateActions(info);
+  const failed = error !== '' || cancelled;
   return (
     <>
-      {error && <span>{t('update.failed', { message: error })}</span>}
+      {error && <span role="alert">{t('update.failed', { message: error })}</span>}
+      {cancelled && <span role="alert">{t('update.cancelled')}</span>}
       {info.installable ? (
         <button className="btn" disabled={busy} onClick={install}>
-          {busy ? t('update.installing') : error ? t('app.retry') : t('update.install')}
+          {busy ? t('update.installing') : failed ? t('app.retry') : t('update.install')}
         </button>
       ) : (
         <button className="btn" onClick={openPage}>

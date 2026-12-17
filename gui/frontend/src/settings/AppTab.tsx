@@ -209,7 +209,11 @@ export default function AppTab({ onProfilesChanged, focusProfiles }: Props) {
           <button className="btn" disabled={checking} onClick={checkNow}>
             {t('update.checkNow')}
           </button>
-          {checked && checked.error && <span className="err">{checked.error}</span>}
+          {checked && checked.error && (
+            <span className="err" role="alert">
+              {checked.error}
+            </span>
+          )}
           {checked && !checked.error && !checked.available && <span className="sub">{t('update.upToDate')}</span>}
           {checked && !checked.error && checked.available && (
             <>

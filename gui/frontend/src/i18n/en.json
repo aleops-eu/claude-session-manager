@@ -166,6 +166,7 @@
   "update.later": "Later",
   "update.installing": "Downloading…",
   "update.failed": "Update failed: {message}",
+  "update.cancelled": "The update was cancelled",
   "update.section": "Updates",
   "update.current": "Current version: {version}",
   "update.auto": "Check for updates automatically",

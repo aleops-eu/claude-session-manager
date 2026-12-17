@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -205,6 +206,44 @@ func TestInstallRefusesNotNewer(t *testing.T) {
 	err := u.Install()
 	if !errors.Is(err, update.ErrNotNewer) || strings.HasPrefix(err.Error(), "manual:") || quit {
 		t.Fatalf("err=%v quit=%v", err, quit)
+	}
+}
+
+func TestInstallWindowsInstallerMessages(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      error
+		prefix   string
+		contains string
+	}{
+		{"cancelled", fmt.Errorf("%w", update.ErrInstallCancelled), "cancelled:", "cancelled"},
+		{"failed", fmt.Errorf("%w: access denied", update.ErrInstallerFailed), "", "installer could not be started"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, _, _ := newTestUpdater(t, "0.3.0")
+			quit := false
+			u.quit = func() { quit = true }
+			calls := 0
+			u.install = func(context.Context, update.Release, update.GUITarget) (func() error, error) {
+				calls++
+				return func() error { return tt.err }, nil
+			}
+			err := u.Install()
+			if err == nil || quit {
+				t.Fatalf("err=%v quit=%v", err, quit)
+			}
+			msg := err.Error()
+			if !strings.HasPrefix(msg, tt.prefix) || !strings.Contains(msg, tt.contains) ||
+				strings.Contains(msg, "installed") || strings.HasPrefix(msg, "manual:") {
+				t.Fatalf("err = %q", msg)
+			}
+			// The app stays open and the user can try again.
+			u.Install()
+			if calls != 2 {
+				t.Fatalf("install calls = %d, want 2", calls)
+			}
+		})
 	}
 }
 

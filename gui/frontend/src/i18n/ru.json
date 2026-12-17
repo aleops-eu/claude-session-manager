@@ -186,6 +186,7 @@
   "update.later": "Позже",
   "update.installing": "Загрузка…",
   "update.failed": "Не удалось обновить: {message}",
+  "update.cancelled": "Обновление отменено",
   "update.section": "Обновления",
   "update.current": "Текущая версия: {version}",
   "update.auto": "Проверять обновления автоматически",

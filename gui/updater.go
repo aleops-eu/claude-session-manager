@@ -207,7 +207,8 @@ func (u *Updater) Skip(v string) error {
 
 // Install downloads and installs the latest release, starts it and quits.
 // An error starting with "manual:" means the user should download it from
-// the release page instead.
+// the release page instead; one starting with "cancelled:" means the user
+// declined the Windows UAC prompt.
 func (u *Updater) Install() (err error) {
 	if !u.installing.CompareAndSwap(false, true) {
 		return errors.New("an update is already being installed")
@@ -231,6 +232,14 @@ func (u *Updater) Install() (err error) {
 		return err
 	}
 	if err := relaunch(); err != nil {
+		switch {
+		case errors.Is(err, update.ErrInstallCancelled):
+			// The user declined the Windows UAC prompt; nothing changed.
+			return fmt.Errorf("cancelled: %w", err)
+		case errors.Is(err, update.ErrInstallerFailed):
+			// The Windows installer never ran; nothing changed.
+			return err
+		}
 		return fmt.Errorf("the update is installed but could not be started; please restart csm: %w", err)
 	}
 	u.quit()

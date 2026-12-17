@@ -11,3 +11,7 @@ func startDetachedOS(name string, args ...string) error {
 	}
 	return cmd.Process.Release()
 }
+
+// launchInstallerOS starts the installer like any detached process; only
+// Windows needs elevation.
+func launchInstallerOS(name string, args ...string) error { return startDetachedOS(name, args...) }
