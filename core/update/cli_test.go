@@ -145,8 +145,21 @@ func TestInstallCLI_NotWritable(t *testing.T) {
 	os.Chmod(dir, 0o555)
 	t.Cleanup(func() { os.Chmod(dir, 0o755) })
 	err := InstallCLI(context.Background(), c, rel, "0.3.0", exe, "linux", "amd64")
-	if err == nil || !strings.Contains(err.Error(), dir) {
-		t.Errorf("err = %v", err)
+	if err == nil {
+		t.Fatal("want error")
+	}
+	want := "cannot replace " + exe + ": " + dir + " is not writable; rerun with sufficient permissions (e.g. sudo csm update)"
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v\nwant it to contain %q", err, want)
+	}
+}
+
+func TestNotWritableHint(t *testing.T) {
+	if got := notWritableHint("windows"); !strings.Contains(got, "as administrator") || strings.Contains(got, "sudo") {
+		t.Errorf("windows hint = %q", got)
+	}
+	if got := notWritableHint("darwin"); !strings.Contains(got, "sudo csm update") {
+		t.Errorf("darwin hint = %q", got)
 	}
 }
 

@@ -47,7 +47,7 @@ func InstallCLI(ctx context.Context, c *http.Client, rel Release, current, exe, 
 	dir := filepath.Dir(exe)
 	tmp, err := os.MkdirTemp(dir, ".csm-update-*")
 	if err != nil {
-		return fmt.Errorf("cannot write to %s: %w", dir, err)
+		return fmt.Errorf("cannot replace %s: %s is not writable; %s: %w", exe, dir, notWritableHint(goos), err)
 	}
 	defer os.RemoveAll(tmp)
 
@@ -68,7 +68,7 @@ func InstallCLI(ctx context.Context, c *http.Client, rel Release, current, exe, 
 	old := exe + ".old"
 	_ = os.Remove(old)
 	if err := os.Rename(exe, old); err != nil {
-		return err
+		return fmt.Errorf("cannot replace %s; %s: %w", exe, notWritableHint(goos), err)
 	}
 	if err := os.Rename(newBin, exe); err != nil {
 		if rerr := os.Rename(old, exe); rerr != nil {
@@ -77,6 +77,15 @@ func InstallCLI(ctx context.Context, c *http.Client, rel Release, current, exe, 
 		return err
 	}
 	return nil
+}
+
+// notWritableHint tells the user how to rerun csm update with the rights to
+// replace the binary.
+func notWritableHint(goos string) string {
+	if goos == "windows" {
+		return "rerun with sufficient permissions (e.g. as administrator)"
+	}
+	return "rerun with sufficient permissions (e.g. sudo csm update)"
 }
 
 // CleanupOld removes the leftover exe.old of a previous Windows update.

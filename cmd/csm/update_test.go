@@ -211,7 +211,7 @@ func TestUpdate_SlowConfirmStillInstalls(t *testing.T) {
 	}
 	e := newUpdEnv(t, "0.3.0", "0.3.1")
 	e.tty, e.stdin = true, "y\n"
-	e.lt, e.delay = 100*time.Millisecond, 400*time.Millisecond
+	e.lt, e.delay = 300*time.Millisecond, 900*time.Millisecond
 	out, _, code := e.run("update")
 	if code != 0 || !strings.Contains(out, "Installed 0.3.1") {
 		t.Fatalf("code %d out %q", code, out)
