@@ -28,7 +28,9 @@ export {
   SetToolConfig,
 } from '../wailsjs/go/uiapi/Service';
 
-export { uiapi, toolconfig } from '../wailsjs/go/models';
+export { Check, Install, OpenPage, Skip, Version } from '../wailsjs/go/main/Updater';
+
+export { uiapi, toolconfig, main } from '../wailsjs/go/models';
 
 /** Native folder picker; resolves to '' when the user cancels. */
 export function chooseDirectory(title: string): Promise<string> {

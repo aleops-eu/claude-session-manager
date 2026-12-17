@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GetToolConfig, List, uiapi } from './api';
+import * as api from './api';
+import { Check, GetToolConfig, List, uiapi } from './api';
 import { setLanguage, useT } from './i18n';
 import SessionTable, { type TableAction } from './table/SessionTable';
 import DeleteDialog from './dialogs/DeleteDialog';
@@ -8,6 +9,7 @@ import { DeleteDataDialog, MoveDialog, MoveIntoDialog } from './dialogs/MoveDial
 import RenameDialog from './dialogs/RenameDialog';
 import ResultToast from './dialogs/ResultToast';
 import DetailsDialog from './details/DetailsDialog';
+import UpdateBanner from './update/UpdateBanner';
 import SettingsDialog from './settings/SettingsDialog';
 
 function errText(e: unknown): string {
@@ -20,6 +22,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [done, setDone] = useState<Applied | null>(null);
+  const [update, setUpdate] = useState<api.main.UpdateInfo | null>(null);
   const [openDialog, setOpenDialog] = useState<TableAction | null>(null);
 
   const load = useCallback(() => {
@@ -38,6 +41,7 @@ export default function App() {
     GetToolConfig()
       .then((cfg) => setLanguage(cfg.language === 'ru' || cfg.language === 'en' ? cfg.language : ''))
       .catch(() => {});
+    Promise.resolve(Check(false)).then((i) => setUpdate(i ?? null), () => {});
     load();
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
@@ -45,6 +49,7 @@ export default function App() {
 
   return (
     <>
+      <UpdateBanner info={update} />
       {error && (
         <div className="banner" role="alert">
           <span>{t('app.loadError', { message: error })}</span>
