@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -89,7 +90,7 @@ func read(t *testing.T, p string) string {
 func TestInstallCLI_ReplacesBinary(t *testing.T) {
 	rel, c := fakeRelease(t, "linux", "amd64", tarGz(t, "csm_0.3.1_linux_amd64/csm", "new"), false)
 	exe := writeExe(t)
-	if err := InstallCLI(context.Background(), c, rel, exe, "linux", "amd64"); err != nil {
+	if err := InstallCLI(context.Background(), c, rel, "0.3.0", exe, "linux", "amd64"); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, exe) != "new" {
@@ -107,7 +108,7 @@ func TestInstallCLI_ReplacesBinary(t *testing.T) {
 func TestInstallCLI_BadSHA_KeepsOld(t *testing.T) {
 	rel, c := fakeRelease(t, "linux", "amd64", tarGz(t, "csm", "new"), true)
 	exe := writeExe(t)
-	if err := InstallCLI(context.Background(), c, rel, exe, "linux", "amd64"); err == nil {
+	if err := InstallCLI(context.Background(), c, rel, "0.3.0", exe, "linux", "amd64"); err == nil {
 		t.Fatal("want error")
 	}
 	if read(t, exe) != "old" {
@@ -122,7 +123,7 @@ func TestInstallCLI_BadSHA_KeepsOld(t *testing.T) {
 func TestInstallCLI_WindowsRename(t *testing.T) {
 	rel, c := fakeRelease(t, "windows", "amd64", zipOf(t, "csm.exe", "new"), false)
 	exe := writeExe(t)
-	if err := InstallCLI(context.Background(), c, rel, exe, "windows", "amd64"); err != nil {
+	if err := InstallCLI(context.Background(), c, rel, "0.3.0", exe, "windows", "amd64"); err != nil {
 		t.Fatal(err)
 	}
 	if read(t, exe) != "new" || read(t, exe+".old") != "old" {
@@ -143,8 +144,27 @@ func TestInstallCLI_NotWritable(t *testing.T) {
 	dir := filepath.Dir(exe)
 	os.Chmod(dir, 0o555)
 	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-	err := InstallCLI(context.Background(), c, rel, exe, "linux", "amd64")
+	err := InstallCLI(context.Background(), c, rel, "0.3.0", exe, "linux", "amd64")
 	if err == nil || !strings.Contains(err.Error(), dir) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestInstallCLI_RefusesNotNewer(t *testing.T) {
+	for _, current := range []string{"0.3.1", "0.4.0", "dev"} {
+		t.Run(current, func(t *testing.T) {
+			rel, c := fakeRelease(t, "linux", "amd64", tarGz(t, "csm", "new"), false)
+			exe := writeExe(t)
+			err := InstallCLI(context.Background(), c, rel, current, exe, "linux", "amd64")
+			if !errors.Is(err, ErrNotNewer) {
+				t.Fatalf("err = %v, want ErrNotNewer", err)
+			}
+			if read(t, exe) != "old" {
+				t.Errorf("exe changed")
+			}
+			if ents, _ := os.ReadDir(filepath.Dir(exe)); len(ents) != 1 {
+				t.Errorf("leftovers: %v", ents)
+			}
+		})
 	}
 }

@@ -1,6 +1,8 @@
 package update
 
 import (
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -50,3 +52,22 @@ func Newer(latest, current string) bool {
 
 // CanCheck reports whether v is a real release version (not dev or empty).
 func CanCheck(v string) bool { _, ok := parseVersion(v); return ok }
+
+// ErrNotNewer means the release offered is not newer than the running
+// version, so installing it would be a no-op or a downgrade.
+var ErrNotNewer = errors.New("not newer than the running version")
+
+// checkNewer returns an ErrNotNewer error unless latest is newer than current.
+func checkNewer(latest, current string) error {
+	switch {
+	case !CanCheck(current):
+		return fmt.Errorf("%w: %s is a development build", ErrNotNewer, current)
+	case Newer(latest, current):
+		return nil
+	case !CanCheck(latest):
+		return fmt.Errorf("%w: invalid release version %q", ErrNotNewer, latest)
+	case Newer(current, latest):
+		return fmt.Errorf("%w: %s is older than %s", ErrNotNewer, latest, current)
+	}
+	return fmt.Errorf("%w: already up to date (%s)", ErrNotNewer, current)
+}

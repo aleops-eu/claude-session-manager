@@ -254,3 +254,27 @@ func TestEmbeddedPublicKey(t *testing.T) {
 		t.Fatalf("embedded public key is %d bytes, want %d", len(PublicKey), ed25519.PublicKeySize)
 	}
 }
+
+func TestCheckNewer(t *testing.T) {
+	tests := []struct {
+		latest, current, want string
+	}{
+		{"0.3.1", "0.3.0", ""},
+		{"0.3.1", "0.3.1", "already up to date"},
+		{"0.3.0", "0.3.1", "older"},
+		{"0.3.1", "dev", "development build"},
+		{"junk", "0.3.0", "invalid"},
+	}
+	for _, tt := range tests {
+		err := checkNewer(tt.latest, tt.current)
+		if tt.want == "" {
+			if err != nil {
+				t.Errorf("%s vs %s: %v", tt.latest, tt.current, err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrNotNewer) || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s vs %s: err = %v, want %q", tt.latest, tt.current, err, tt.want)
+		}
+	}
+}

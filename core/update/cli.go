@@ -32,8 +32,12 @@ func cliBinName(goos string) string {
 }
 
 // InstallCLI verifies, downloads and swaps in the release's CLI binary at exe.
-// A failure leaves exe as it was.
-func InstallCLI(ctx context.Context, c *http.Client, rel Release, exe, goos, goarch string) error {
+// It refuses a release that is not newer than current. A failure leaves exe
+// as it was.
+func InstallCLI(ctx context.Context, c *http.Client, rel Release, current, exe, goos, goarch string) error {
+	if err := checkNewer(rel.Version, current); err != nil {
+		return err
+	}
 	name := CLIAssetName(rel.Version, goos, goarch)
 	sha, err := Prepare(ctx, c, rel, name, "checksums.txt")
 	if err != nil {

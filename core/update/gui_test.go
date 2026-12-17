@@ -175,7 +175,7 @@ func readFile(t *testing.T, p string) string {
 func TestInstallGUI_MacSwap(t *testing.T) {
 	target, calls, run := macSetup(t, "J33Z27T8GK")
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "arm64"), []byte("zipbytes"))
-	relaunch, err := InstallGUI(context.Background(), c, rel, target, "arm64", run)
+	relaunch, err := InstallGUI(context.Background(), c, rel, "0.3.0", target, "arm64", run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestInstallGUI_MacSwap(t *testing.T) {
 func TestInstallGUI_MacWrongTeam(t *testing.T) {
 	target, _, run := macSetup(t, "XXXX")
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "arm64"), []byte("zipbytes"))
-	if _, err := InstallGUI(context.Background(), c, rel, target, "arm64", run); err == nil {
+	if _, err := InstallGUI(context.Background(), c, rel, "0.3.0", target, "arm64", run); err == nil {
 		t.Fatal("expected a team mismatch error")
 	}
 	if got := readFile(t, filepath.Join(target.Path, "Contents/MacOS/csm")); got != "old" {
@@ -227,7 +227,7 @@ func TestInstallGUI_MacCodesignFails(t *testing.T) {
 		return run(name, args...)
 	}
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "arm64"), []byte("zipbytes"))
-	if _, err := InstallGUI(context.Background(), c, rel, target, "arm64", failing); err == nil {
+	if _, err := InstallGUI(context.Background(), c, rel, "0.3.0", target, "arm64", failing); err == nil {
 		t.Fatal("expected a codesign error")
 	}
 	if got := readFile(t, filepath.Join(target.Path, "Contents/MacOS/csm")); got != "old" {
@@ -240,7 +240,7 @@ func TestInstallGUI_AppImage(t *testing.T) {
 	target := GUITarget{GUIAppImage, filepath.Join(dir, "csm.AppImage")}
 	os.WriteFile(target.Path, []byte("old"), 0o755)
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "amd64"), []byte("new image"))
-	relaunch, err := InstallGUI(context.Background(), c, rel, target, "amd64", nil)
+	relaunch, err := InstallGUI(context.Background(), c, rel, "0.3.0", target, "amd64", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,14 +271,14 @@ func TestInstallGUI_AppImageNotWritable(t *testing.T) {
 		t.Skip("directory is writable anyway (running as root?)")
 	}
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "amd64"), []byte("new image"))
-	_, err := InstallGUI(context.Background(), c, rel, target, "amd64", nil)
+	_, err := InstallGUI(context.Background(), c, rel, "0.3.0", target, "amd64", nil)
 	if !errors.Is(err, ErrNotWritable) || !strings.Contains(err.Error(), dir) {
 		t.Fatalf("err = %v, want ErrNotWritable naming %s", err, dir)
 	}
 }
 
 func TestInstallGUI_Manual(t *testing.T) {
-	_, err := InstallGUI(context.Background(), http.DefaultClient, Release{Version: "0.3.1"}, GUITarget{Kind: GUIManual}, "amd64", nil)
+	_, err := InstallGUI(context.Background(), http.DefaultClient, Release{Version: "0.3.1"}, "0.3.0", GUITarget{Kind: GUIManual}, "amd64", nil)
 	if !errors.Is(err, ErrNotInstallable) {
 		t.Fatalf("err = %v, want ErrNotInstallable", err)
 	}
@@ -312,7 +312,7 @@ func TestInstallGUI_WindowsInstaller(t *testing.T) {
 
 	target := GUITarget{GUIWindowsInstaller, t.TempDir()}
 	rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "amd64"), []byte("setup"))
-	relaunch, err := InstallGUI(context.Background(), c, rel, target, "amd64", nil)
+	relaunch, err := InstallGUI(context.Background(), c, rel, "0.3.0", target, "amd64", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,4 +328,40 @@ func TestInstallGUI_WindowsInstaller(t *testing.T) {
 	if got := readFile(t, started[0]); got != "setup" {
 		t.Fatalf("installer content = %q", got)
 	}
+}
+
+func TestInstallGUI_RefusesNotNewer(t *testing.T) {
+	for _, current := range []string{"0.3.1", "0.4.0"} {
+		t.Run(current, func(t *testing.T) {
+			dir := t.TempDir()
+			target := GUITarget{GUIAppImage, filepath.Join(dir, "csm.AppImage")}
+			os.WriteFile(target.Path, []byte("old"), 0o755)
+			var hits int
+			rel, c := fakeGUIRelease(t, GUIAssetName("0.3.1", target, "amd64"), []byte("new image"))
+			c.Transport = countingRT{c.Transport, &hits}
+			_, err := InstallGUI(context.Background(), c, rel, current, target, "amd64", nil)
+			if !errors.Is(err, ErrNotNewer) || errors.Is(err, ErrNotInstallable) || errors.Is(err, ErrNotWritable) {
+				t.Fatalf("err = %v, want ErrNotNewer only", err)
+			}
+			if got := readFile(t, target.Path); got != "old" {
+				t.Fatalf("content = %q", got)
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+				t.Fatalf("leftovers: %v", entries)
+			}
+			if hits != 0 {
+				t.Fatalf("%d requests made", hits)
+			}
+		})
+	}
+}
+
+type countingRT struct {
+	rt http.RoundTripper
+	n  *int
+}
+
+func (c countingRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	*c.n++
+	return c.rt.RoundTrip(r)
 }

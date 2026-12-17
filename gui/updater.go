@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -42,6 +43,13 @@ type Updater struct {
 	// successful one (the app is about to quit).
 	installing atomic.Bool
 
+	// mu guards the not-due fetch below: when update.json (shared with the
+	// CLI) already names a newer version, Check fetches that release once
+	// per app start so the banner can show it between daily checks.
+	mu           sync.Mutex
+	knownFetched bool
+	known        *update.Release
+
 	now     func() time.Time
 	latest  func(ctx context.Context) (update.Release, error)
 	target  func() update.GUITarget
@@ -57,7 +65,7 @@ func newUpdater(toolDir, version string) *Updater {
 	}
 	u.target = detectTarget
 	u.install = func(ctx context.Context, rel update.Release, t update.GUITarget) (func() error, error) {
-		return update.InstallGUI(ctx, update.NewClient(update.DefaultAllow), rel, t, u.goarch, runCommand)
+		return update.InstallGUI(ctx, update.NewClient(update.DefaultAllow), rel, u.version, t, u.goarch, runCommand)
 	}
 	u.quit = func() { wruntime.Quit(u.ctx) }
 	u.openURL = func(url string) { wruntime.BrowserOpenURL(u.ctx, url) }
@@ -108,13 +116,18 @@ func (u *Updater) Check(force bool) UpdateInfo {
 	st := update.LoadState(u.toolDir)
 	if !force {
 		cfg, err := toolconfig.Load(u.toolDir)
-		if err != nil || !cfg.UpdateCheckEnabled() || !st.Due(now) {
+		if err != nil || !cfg.UpdateCheckEnabled() {
 			return info
 		}
+		if !st.Due(now) {
+			rel, ok := u.knownNewer(st)
+			if !ok {
+				return info
+			}
+			return u.fill(info, rel, st)
+		}
 	}
-	ctx, cancel := context.WithTimeout(u.context(), 30*time.Second)
-	rel, err := u.latest(ctx)
-	cancel()
+	rel, err := u.fetch()
 	st.LastCheck = now
 	if err == nil {
 		st.Latest = rel.Version
@@ -126,6 +139,40 @@ func (u *Updater) Check(force bool) UpdateInfo {
 		}
 		return info
 	}
+	u.mu.Lock()
+	u.known = &rel
+	u.mu.Unlock()
+	return u.fill(info, rel, st)
+}
+
+func (u *Updater) fetch() (update.Release, error) {
+	ctx, cancel := context.WithTimeout(u.context(), 30*time.Second)
+	defer cancel()
+	return u.latest(ctx)
+}
+
+// knownNewer returns the release for a newer, unskipped version recorded in
+// st by an earlier check, fetching it at most once per app start. It leaves
+// update.json alone, so the daily check schedule is unchanged.
+func (u *Updater) knownNewer(st update.State) (update.Release, bool) {
+	if !update.Newer(st.Latest, u.version) || st.Skip == st.Latest {
+		return update.Release{}, false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.known == nil && !u.knownFetched {
+		u.knownFetched = true
+		if rel, err := u.fetch(); err == nil {
+			u.known = &rel
+		}
+	}
+	if u.known == nil {
+		return update.Release{}, false
+	}
+	return *u.known, true
+}
+
+func (u *Updater) fill(info UpdateInfo, rel update.Release, st update.State) UpdateInfo {
 	info.Latest, info.PageURL = rel.Version, rel.PageURL
 	info.Available = update.Newer(rel.Version, u.version)
 	info.Skipped = st.Skip != "" && st.Skip == rel.Version

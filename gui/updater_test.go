@@ -49,11 +49,48 @@ func TestCheckSettingOffNoRequest(t *testing.T) {
 }
 
 func TestCheckNotDueNoRequest(t *testing.T) {
+	for _, st := range []update.State{
+		{LastCheck: testNow.Add(-time.Hour), Latest: "0.3.0"},
+		{LastCheck: testNow.Add(-time.Hour)},
+		{LastCheck: testNow.Add(-time.Hour), Latest: "0.3.1", Skip: "0.3.1"},
+	} {
+		u, f, dir := newTestUpdater(t, "0.3.0")
+		update.SaveState(dir, st)
+		info := u.Check(false)
+		if f.calls != 0 || info.Available {
+			t.Fatalf("state %+v: calls=%d info=%+v", st, f.calls, info)
+		}
+	}
+}
+
+// A check made recently (perhaps by the CLI) that found a newer version
+// still shows the banner, fetching the release at most once per app start.
+func TestCheckNotDueKnownNewer(t *testing.T) {
 	u, f, dir := newTestUpdater(t, "0.3.0")
 	update.SaveState(dir, update.State{LastCheck: testNow.Add(-time.Hour), Latest: "0.3.1"})
 	info := u.Check(false)
-	if f.calls != 0 || info.Available {
+	if f.calls != 1 || !info.Available || info.Latest != "0.3.1" || info.PageURL == "" || info.Skipped {
 		t.Fatalf("calls=%d info=%+v", f.calls, info)
+	}
+	info = u.Check(false)
+	if f.calls != 1 || !info.Available {
+		t.Fatalf("second check: calls=%d info=%+v", f.calls, info)
+	}
+	if st := update.LoadState(dir); !st.LastCheck.Equal(testNow.Add(-time.Hour)) {
+		t.Fatalf("not-due fetch moved LastCheck: %+v", st)
+	}
+}
+
+func TestCheckNotDueKnownNewerFetchFails(t *testing.T) {
+	u, f, dir := newTestUpdater(t, "0.3.0")
+	f.err = errors.New("offline")
+	update.SaveState(dir, update.State{LastCheck: testNow.Add(-time.Hour), Latest: "0.3.1"})
+	if info := u.Check(false); info.Available || info.Error != "" {
+		t.Fatalf("info = %+v", info)
+	}
+	u.Check(false)
+	if f.calls != 1 {
+		t.Fatalf("calls = %d, want 1", f.calls)
 	}
 }
 
@@ -156,6 +193,18 @@ func TestInstallManualError(t *testing.T) {
 	}
 	if err := u.Install(); err == nil || !strings.HasPrefix(err.Error(), "manual:") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+// The production installer refuses a release that is not newer, and that is
+// not a "download it yourself" error. The guard runs before any download.
+func TestInstallRefusesNotNewer(t *testing.T) {
+	u, _, _ := newTestUpdater(t, "0.3.1")
+	quit := false
+	u.quit = func() { quit = true }
+	err := u.Install()
+	if !errors.Is(err, update.ErrNotNewer) || strings.HasPrefix(err.Error(), "manual:") || quit {
+		t.Fatalf("err=%v quit=%v", err, quit)
 	}
 }
 

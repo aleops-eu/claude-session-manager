@@ -109,7 +109,7 @@ func (a *app) updateCmd() *cobra.Command {
 			// A fresh context: the prompt above may have taken a long time.
 			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 			defer cancel()
-			if err := update.InstallCLI(ctx, a.client(), rel, exe, runtime.GOOS, runtime.GOARCH); err != nil {
+			if err := update.InstallCLI(ctx, a.client(), rel, version, exe, runtime.GOOS, runtime.GOARCH); err != nil {
 				if errors.Is(err, update.ErrNotInstallable) {
 					a.printf("%s is available but cannot be installed automatically: %v. Download it from %s\n", rel.Version, err, rel.PageURL)
 					return nil

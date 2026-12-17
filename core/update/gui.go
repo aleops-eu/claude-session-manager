@@ -107,10 +107,14 @@ func teamID(out string) string {
 
 // InstallGUI verifies and downloads the release asset for t and puts it in
 // place. It returns relaunch, which starts the new version; the caller then
-// quits. run executes external tools (ditto, codesign, open) on macOS. A
-// failure leaves the installed app as it was.
-func InstallGUI(ctx context.Context, c *http.Client, rel Release, t GUITarget, goarch string,
+// quits. run executes external tools (ditto, codesign, open) on macOS. It
+// refuses a release that is not newer than current. A failure leaves the
+// installed app as it was.
+func InstallGUI(ctx context.Context, c *http.Client, rel Release, current string, t GUITarget, goarch string,
 	run func(name string, args ...string) error) (relaunch func() error, err error) {
+	if err := checkNewer(rel.Version, current); err != nil {
+		return nil, err
+	}
 	name := GUIAssetName(rel.Version, t, goarch)
 	if name == "" {
 		return nil, fmt.Errorf("%w: no in-place update for this installation", ErrNotInstallable)
