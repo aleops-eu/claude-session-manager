@@ -144,7 +144,7 @@ func (a *app) rootCmd() *cobra.Command {
 }
 
 func (a *app) scan() ([]session.Session, error) {
-	return session.Scan(a.cfg, filepath.Join(a.toolDir, "cache"))
+	return session.Scan(a.cfg, session.FolderCacheDir(filepath.Join(a.toolDir, "cache"), a.cfg))
 }
 
 func (a *app) loadEnv() (ops.Env, error) {

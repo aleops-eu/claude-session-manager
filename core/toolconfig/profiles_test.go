@@ -154,3 +154,22 @@ func TestLoad_MigratesClaudeDir(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrate_RootFolderFallsBack(t *testing.T) {
+	c := Config{ClaudeDir: string(filepath.Separator)}
+	c.migrate()
+	if len(c.Profiles) != 1 || c.Profiles[0].Name != "Profile" || c.ActiveProfile != "Profile" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestAddProfile_CleansDir(t *testing.T) {
+	dir := mkdir(t, filepath.Join(t.TempDir(), "a"))
+	var c Config
+	if err := c.AddProfile("x", dir+string(filepath.Separator)); err != nil {
+		t.Fatal(err)
+	}
+	if c.Profiles[0].ClaudeDir != dir {
+		t.Fatalf("stored %q want %q", c.Profiles[0].ClaudeDir, dir)
+	}
+}

@@ -295,3 +295,23 @@ func TestScan_SkipsBareJSONL(t *testing.T) {
 		t.Fatalf("got %d sessions", len(ss))
 	}
 }
+
+func TestFolderCacheDir(t *testing.T) {
+	base := t.TempDir()
+	a := filepath.Join(t.TempDir(), "a")
+	b := filepath.Join(t.TempDir(), "b")
+	da := FolderCacheDir(base, paths.Config{ConfigDir: a})
+	db := FolderCacheDir(base, paths.Config{ConfigDir: b})
+	if da == db {
+		t.Fatal("folders share a cache dir")
+	}
+	if filepath.Dir(da) != base {
+		t.Fatalf("not under base: %s", da)
+	}
+	if FolderCacheDir(base, paths.Config{ConfigDir: a + string(filepath.Separator)}) != da {
+		t.Fatal("same folder must give the same cache dir")
+	}
+	if FolderCacheDir("", paths.Config{ConfigDir: a}) != "" {
+		t.Fatal("empty base must disable the cache")
+	}
+}

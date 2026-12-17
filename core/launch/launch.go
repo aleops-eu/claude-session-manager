@@ -28,7 +28,9 @@ type Command struct {
 // `claude --resume <sessionID>`. A non-empty template is split into arguments
 // (single and double quotes are honoured) and {dir} / {cmd} are substituted
 // in a single pass; {cmd} as a whole argument expands to the separate words of
-// the command. On linux a template with neither {dir} nor {cmd} is a terminal
+// the command, inside a larger argument to their shell-quoted joined form.
+// With a configDir (except on windows) the command is prefixed with
+// `env CLAUDE_CONFIG_DIR=<dir>`. On linux a template with neither {dir} nor {cmd} is a terminal
 // program name. A non-empty configDir is passed to claude as CLAUDE_CONFIG_DIR.
 // lookPath is used to detect available terminals (windows, linux).
 func TerminalCommand(goos, dir, sessionID, template, configDir string, lookPath func(string) (string, error)) (Command, error) {
@@ -39,6 +41,13 @@ func TerminalCommand(goos, dir, sessionID, template, configDir string, lookPath 
 	var env []string
 	if configDir != "" {
 		env = []string{"CLAUDE_CONFIG_DIR=" + configDir}
+	}
+	// A template's {cmd} carries the folder itself: terminals that hand the
+	// command to an already running instance drop our environment. Windows has
+	// no `env`, so there Command.Env alone carries it.
+	tmplWords := cmdWords
+	if configDir != "" && goos != "windows" {
+		tmplWords = []string{"env", "CLAUDE_CONFIG_DIR=" + configDir, "claude", "--resume", sessionID}
 	}
 	if strings.TrimSpace(template) != "" {
 		words, err := splitArgs(template)
@@ -53,11 +62,15 @@ func TerminalCommand(goos, dir, sessionID, template, configDir string, lookPath 
 			c.Env = env
 			return c, nil
 		}
-		repl := strings.NewReplacer("{dir}", dir, "{cmd}", strings.Join(cmdWords, " "))
+		joined := make([]string, len(tmplWords))
+		for i, w := range tmplWords {
+			joined[i] = shQuote(w)
+		}
+		repl := strings.NewReplacer("{dir}", dir, "{cmd}", strings.Join(joined, " "))
 		var out []string
 		for _, w := range words {
 			if w == "{cmd}" {
-				out = append(out, cmdWords...)
+				out = append(out, tmplWords...)
 				continue
 			}
 			out = append(out, repl.Replace(w))

@@ -71,7 +71,7 @@ func (s *Service) env() ops.Env {
 }
 
 func (s *Service) rescan() error {
-	ss, err := session.Scan(s.cfg, filepath.Join(s.toolDir, "cache"))
+	ss, err := session.Scan(s.cfg, session.FolderCacheDir(filepath.Join(s.toolDir, "cache"), s.cfg))
 	if err != nil {
 		return err
 	}

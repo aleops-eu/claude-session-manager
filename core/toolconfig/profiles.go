@@ -70,17 +70,17 @@ func (c *Config) AddProfile(name, dir string) error {
 			return ErrDuplicateFolder
 		}
 	}
-	c.Profiles = append(c.Profiles, Profile{Name: name, ClaudeDir: dir})
+	c.Profiles = append(c.Profiles, Profile{Name: name, ClaudeDir: filepath.Clean(dir)})
 	return nil
 }
 
 // RenameProfile renames a profile, keeping it active if it was.
-func (c *Config) RenameProfile(old, new string) error {
+func (c *Config) RenameProfile(old, newName string) error {
 	i := c.find(old)
 	if i < 0 {
 		return ErrProfileNotFound
 	}
-	nn, err := validName(new)
+	nn, err := validName(newName)
 	if err != nil {
 		return err
 	}
@@ -146,8 +146,10 @@ func (c *Config) migrate() {
 	if c.ClaudeDir == "" || len(c.Profiles) > 0 {
 		return
 	}
-	name, err := validName(filepath.Base(filepath.Clean(c.ClaudeDir)))
-	if err != nil {
+	base := filepath.Base(filepath.Clean(c.ClaudeDir))
+	name, err := validName(base)
+	if err != nil || strings.Trim(name, `/\.`) == "" {
+		// A root folder ("/", `C:\`) has no usable base name.
 		name = "Profile"
 	}
 	c.Profiles = []Profile{{Name: name, ClaudeDir: c.ClaudeDir}}

@@ -314,3 +314,47 @@ func TestTerminalCommand_ConfigDir(t *testing.T) {
 		}
 	})
 }
+
+func TestTerminalCommand_TemplateCarriesConfigDir(t *testing.T) {
+	const dir = `/c/it's a dir`
+	t.Run("whole word", func(t *testing.T) {
+		for _, goos := range []string{"darwin", "linux"} {
+			c, err := TerminalCommand(goos, "/p", sid, `kitty {cmd}`, dir, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"env", "CLAUDE_CONFIG_DIR=" + dir, "claude", "--resume", sid}
+			if c.Name != "kitty" || !reflect.DeepEqual(c.Args, want) {
+				t.Fatalf("%s: args %q", goos, c.Args)
+			}
+			if !reflect.DeepEqual(c.Env, []string{"CLAUDE_CONFIG_DIR=" + dir}) {
+				t.Fatalf("%s: env %q", goos, c.Env)
+			}
+		}
+	})
+	t.Run("substring", func(t *testing.T) {
+		c, err := TerminalCommand("linux", "/p", sid, `term --cmd={cmd}`, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		arg := strings.TrimPrefix(c.Args[0], "--cmd=")
+		// The joined form must survive a shell round trip word for word.
+		out, err := exec.Command("sh", "-c", `for w in `+arg+`; do printf '%s\n' "$w"; done`).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "env\nCLAUDE_CONFIG_DIR=" + dir + "\nclaude\n--resume\n" + sid + "\n"
+		if string(out) != want {
+			t.Fatalf("arg %q -> %q", arg, out)
+		}
+	})
+	t.Run("windows keeps env only", func(t *testing.T) {
+		c, err := TerminalCommand("windows", `C:\p`, sid, `wt {cmd}`, `C:\c d`, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(c.Args, []string{"claude", "--resume", sid}) || !reflect.DeepEqual(c.Env, []string{`CLAUDE_CONFIG_DIR=C:\c d`}) {
+			t.Fatalf("%+v", c)
+		}
+	})
+}

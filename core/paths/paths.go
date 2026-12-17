@@ -29,8 +29,22 @@ type Config struct {
 func Detect() (Config, error) { return DetectWith("") }
 
 // DetectWith is Detect with a non-empty override taking precedence over
-// $CLAUDE_CONFIG_DIR.
+// $CLAUDE_CONFIG_DIR. An override naming the default ~/.claude folder (in any
+// spelling: trailing slash, symlink, case on case-insensitive systems) gives
+// the default config, so launches don't set CLAUDE_CONFIG_DIR and the global
+// file stays ~/.claude.json. $CLAUDE_CONFIG_DIR itself is honoured as-is, as
+// Claude does.
 func DetectWith(override string) (Config, error) {
+	home, homeErr := os.UserHomeDir()
+	def := func() Config {
+		return Config{
+			ConfigDir:  filepath.Join(home, ".claude"),
+			GlobalJSON: filepath.Join(home, ".claude.json"),
+		}
+	}
+	if override != "" && homeErr == nil && SamePathKey(override) == SamePathKey(filepath.Join(home, ".claude")) {
+		return def(), nil
+	}
 	d := override
 	if d == "" {
 		d = os.Getenv("CLAUDE_CONFIG_DIR")
@@ -41,14 +55,10 @@ func DetectWith(override string) (Config, error) {
 		}
 		return Config{ConfigDir: d, GlobalJSON: filepath.Join(d, ".claude.json"), Explicit: true}, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return Config{}, err
+	if homeErr != nil {
+		return Config{}, homeErr
 	}
-	return Config{
-		ConfigDir:  filepath.Join(home, ".claude"),
-		GlobalJSON: filepath.Join(home, ".claude.json"),
-	}, nil
+	return def(), nil
 }
 
 func (c Config) ProjectsDir() string    { return filepath.Join(c.ConfigDir, "projects") }
