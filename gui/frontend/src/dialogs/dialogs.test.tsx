@@ -11,7 +11,7 @@ import { DeleteDataDialog, MoveDialog } from './MoveDialogs';
 
 function aff(id: string, over: Record<string, unknown> = {}) {
   return {
-    id, short: id, name: `S-${id}`, firstPrompt: '', root: '/Users/a/proj', model: 'opus',
+    id, key: id, short: id, name: `S-${id}`, firstPrompt: '', root: '/Users/a/proj', model: 'opus',
     created: '2026-01-01T10:00:00Z', modified: '2026-01-02T10:00:00Z', git: true, rootMissing: false,
     running: false, recognized: true, size: 1024, messages: 1, newRoot: '', locked: false, ...over,
   };

@@ -160,7 +160,7 @@ describe('RestoreDialog', () => {
 
   it('restore-move needs every non-locked row ticked', async () => {
     const row = (id: string, locked: boolean) => ({
-      id, short: id, name: `S-${id}`, firstPrompt: '', root: '/a', model: 'm', created: '2026-01-01T10:00:00Z', modified: '2026-01-01T10:00:00Z',
+      id, key: id, short: id, name: `S-${id}`, firstPrompt: '', root: '/a', model: 'm', created: '2026-01-01T10:00:00Z', modified: '2026-01-01T10:00:00Z',
       git: false, rootMissing: false, running: false, recognized: true, size: 1, messages: 1, newRoot: '/b', locked,
     });
     render(<RestoreDialog {...props({ plan: rplan({ op: 'restore-move', root: '/b', newRoot: '/a', affected: [row('a', true), row('b', false)] }) })} />);

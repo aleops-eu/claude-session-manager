@@ -120,7 +120,7 @@ export default function AffectedDialog({
   const affected = plan?.affected ?? [];
   const blockers = plan?.blockers ?? [];
   const ok = plan !== null && !planning && (!editablePath || planFor === path) && canConfirm(plan, checked);
-  const allChecked = affected.length > 0 && affected.every((a) => a.locked || checked.has(a.id));
+  const allChecked = affected.length > 0 && affected.every((a) => a.locked || checked.has(a.key));
   const isMove = mode === 'move';
 
   const toggle = (id: string) =>
@@ -129,7 +129,7 @@ export default function AffectedDialog({
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const selectAll = () => setChecked(new Set(affected.map((a) => a.id)));
+  const selectAll = () => setChecked(new Set(affected.map((a) => a.key)));
   const choose = async () => {
     try {
       const dir = await api.chooseDirectory(t('move.chooseTitle'));
@@ -241,13 +241,13 @@ export default function AffectedDialog({
           {affected.map((a) => {
             const sub = nested(a.root, plan!.root);
             return (
-              <div key={a.id} className={`row ${a.locked ? 'locked' : ''}`}>
+              <div key={a.key} className={`row ${a.locked ? 'locked' : ''}`}>
                 <input
                   type="checkbox"
                   aria-label={sessionLabel(a)}
-                  checked={a.locked || checked.has(a.id)}
+                  checked={a.locked || checked.has(a.key)}
                   disabled={a.locked || busy}
-                  onChange={() => toggle(a.id)}
+                  onChange={() => toggle(a.key)}
                 />
                 <span>
                   {sessionLabel(a)} {a.locked && <span className="sub">{t('dlg.selected')}</span>}

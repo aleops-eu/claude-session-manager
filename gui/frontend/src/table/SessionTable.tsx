@@ -76,7 +76,7 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
   // Forget selected sessions that disappeared after a refresh.
   useEffect(() => {
     setSelected((prev) => {
-      const ids = new Set(rows.map((r) => r.id));
+      const ids = new Set(rows.map((r) => r.key));
       const next = new Set([...prev].filter((id) => ids.has(id)));
       return next.size === prev.size ? prev : next;
     });
@@ -84,8 +84,8 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
 
   const onQuery = useCallback((q: string) => setQuery(q), []);
   // Bulk actions only touch selected rows that are visible and recognized.
-  const actionable = useMemo(() => selectable.filter((r) => selected.has(r.id)).map((r) => r.id), [selectable, selected]);
-  const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.id));
+  const actionable = useMemo(() => selectable.filter((r) => selected.has(r.key)).map((r) => r.key), [selectable, selected]);
+  const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.key));
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -96,8 +96,8 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
   const toggleAll = () =>
     setSelected((prev) => {
       const next = new Set(prev);
-      if (allSelected) selectable.forEach((r) => next.delete(r.id));
-      else selectable.forEach((r) => next.add(r.id));
+      if (allSelected) selectable.forEach((r) => next.delete(r.key));
+      else selectable.forEach((r) => next.add(r.key));
       return next;
     });
   const sortBy = (col: SortCol) =>
@@ -106,13 +106,13 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
   const rowAction = (action: RowAction, row: Row) => {
     switch (action) {
       case 'open':
-        api.Open(row.id).catch((e) => onError(errText(e)));
+        api.Open(row.key).catch((e) => onError(errText(e)));
         break;
       case 'reveal':
-        api.Reveal(row.id).catch((e) => onError(errText(e)));
+        api.Reveal(row.key).catch((e) => onError(errText(e)));
         break;
       default:
-        onAction({ kind: action, ids: [row.id] });
+        onAction({ kind: action, ids: [row.key] });
     }
   };
 
@@ -157,17 +157,17 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
               const name = r.name || r.firstPrompt;
               return (
                 <tr
-                  key={r.id}
-                  className={selected.has(r.id) ? 'sel' : undefined}
-                  onDoubleClick={() => onAction({ kind: 'details', id: r.id })}
+                  key={r.key}
+                  className={selected.has(r.key) ? 'sel' : undefined}
+                  onDoubleClick={() => onAction({ kind: 'details', id: r.key })}
                 >
                   <td className="chk">
                     <input
                       type="checkbox"
                       aria-label={t('table.select', { name: displayName(r) || r.short })}
                       disabled={!r.recognized}
-                      checked={selected.has(r.id)}
-                      onChange={() => toggle(r.id)}
+                      checked={selected.has(r.key)}
+                      onChange={() => toggle(r.key)}
                     />
                   </td>
                   <td className="mono">{r.short}</td>

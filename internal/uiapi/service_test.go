@@ -268,3 +268,39 @@ func TestRegistry_CapAndExpiry(t *testing.T) {
 		t.Error("expired plan returned")
 	}
 }
+
+func TestSameIDInTwoProjects_RowsAndActionsUseKey(t *testing.T) {
+	var id, rootA, rootB string
+	h := newHarness(t, func(f *testfix.Fix) {
+		rootA, rootB = f.ProjectRoot("a"), f.ProjectRoot("b")
+		id = f.AddSession(rootA, testfix.SessionOpts{})
+		f.AddSession(rootB, testfix.SessionOpts{ID: id})
+	})
+	h.svc.goos = "darwin"
+	res := h.svc.List()
+	if len(res.Rows) != 2 || res.Rows[0].Key == res.Rows[1].Key {
+		t.Fatalf("rows = %+v", res.Rows)
+	}
+	var keyB string
+	for _, r := range res.Rows {
+		if r.ID != id {
+			t.Fatalf("id = %s", r.ID)
+		}
+		if r.Root == rootB {
+			keyB = r.Key
+		}
+	}
+	h.svc.tool.Terminal = "myterm --dir {dir} {cmd}"
+	if err := h.svc.Open(keyB); err != nil {
+		t.Fatal(err)
+	}
+	if c := h.ran[0]; c.Dir != rootB || !strings.Contains(strings.Join(c.Args, " "), id) {
+		t.Fatalf("open = %+v", c)
+	}
+	if d, err := h.svc.Details(keyB); err != nil || d.Root != rootB {
+		t.Fatalf("details = %+v %v", d, err)
+	}
+	if _, err := h.svc.Details(id); err == nil {
+		t.Fatal("bare id of a duplicated session must be rejected")
+	}
+}

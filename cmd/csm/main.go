@@ -170,7 +170,7 @@ func (a *app) loadEnv() (ops.Env, error) {
 	return ops.Env{Cfg: a.cfg, ToolDir: a.toolDir, Sessions: ss}, nil
 }
 
-// resolve maps uid prefixes to full session ids.
+// resolve maps uid prefixes (or <folder>/<uid>) to session Keys.
 func resolve(env ops.Env, uids []string) ([]string, error) {
 	ids := make([]string, len(uids))
 	for i, u := range uids {
@@ -178,7 +178,7 @@ func resolve(env ops.Env, uids []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		ids[i] = s.ID
+		ids[i] = s.Key()
 	}
 	return ids, nil
 }
@@ -302,7 +302,7 @@ func oneLine(s string, max int) string {
 func others(p ops.Plan, selected map[string]bool) []ops.Affected {
 	var out []ops.Affected
 	for _, x := range p.Affected {
-		if !x.Locked && !selected[x.Session.ID] {
+		if !x.Locked && !selected[x.Session.Key()] && !selected[x.Session.ID] {
 			out = append(out, x)
 		}
 	}
@@ -312,7 +312,7 @@ func others(p ops.Plan, selected map[string]bool) []ops.Affected {
 func consentFor(p ops.Plan, o mutOpts) ops.Consent {
 	c := ops.Consent{Sessions: map[string]bool{}, IncludeMemory: o.includeMemory}
 	for _, x := range p.Affected {
-		c.Sessions[x.Session.ID] = true
+		c.Sessions[x.Session.Key()] = true
 	}
 	return c
 }

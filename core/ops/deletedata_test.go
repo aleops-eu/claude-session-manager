@@ -34,7 +34,7 @@ func nested(t *testing.T, root, name string) string {
 func consentAll(p Plan) Consent {
 	c := Consent{Sessions: map[string]bool{}}
 	for _, a := range p.Affected {
-		c.Sessions[a.Session.ID] = true
+		c.Sessions[a.Session.Key()] = true
 	}
 	return c
 }

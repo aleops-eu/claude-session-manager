@@ -7,9 +7,9 @@ function plan(over: Partial<uiapi.PlanDTO> = {}): uiapi.PlanDTO {
     id: 'p', op: 'delete-data', root: '/r', newRoot: '', memoryDeletable: false, folderSize: 0,
     warnings: [], blockers: [],
     affected: [
-      { id: 'a', locked: true },
-      { id: 'b', locked: false },
-      { id: 'c', locked: false },
+      { id: 'a', key: 'a', locked: true },
+      { id: 'b', key: 'b', locked: false },
+      { id: 'c', key: 'c', locked: false },
     ],
     ...over,
   } as unknown as uiapi.PlanDTO;

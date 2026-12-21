@@ -32,6 +32,9 @@ type SessionOpts struct {
 	WithMemory      bool
 	NoCwd           bool
 	ExtraLines      []string
+	// ID reuses an existing session id, as when the same session ends up in
+	// two Claude project folders. Empty means a fresh id.
+	ID string
 }
 
 const version = "2.1.346"
@@ -96,6 +99,9 @@ func (f *Fix) AddSession(root string, o SessionOpts) string {
 	f.t.Helper()
 	f.n++
 	id := uuid(f.n)
+	if o.ID != "" {
+		id = o.ID
+	}
 	enc, err := paths.EncodeProjectDir(root)
 	if err != nil {
 		f.t.Fatal(err)

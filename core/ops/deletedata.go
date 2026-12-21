@@ -30,9 +30,9 @@ func AffectedUnder(env Env, root string) []session.Session {
 // PlanDeleteWithData plans trashing the session's project folder and deleting
 // every session rooted in it (nested folders included) from Claude.
 func PlanDeleteWithData(env Env, id string) (Plan, error) {
-	s, ok := find(env, id)
-	if !ok {
-		return Plan{}, fmt.Errorf("session %s not found", id)
+	s, err := find(env, id)
+	if err != nil {
+		return Plan{}, err
 	}
 	p := Plan{Op: "delete-data", Target: s, Root: s.Root}
 	if s.Root == "" {
@@ -43,7 +43,7 @@ func PlanDeleteWithData(env Env, id string) (Plan, error) {
 	}
 	others := []session.Session{}
 	for _, o := range AffectedUnder(env, s.Root) {
-		if o.ID != s.ID {
+		if o.Key() != s.Key() {
 			others = append(others, o)
 		}
 	}
@@ -57,10 +57,9 @@ func PlanDeleteWithData(env Env, id string) (Plan, error) {
 	deleting := map[string]bool{}
 	for i, a := range all {
 		p.Affected = append(p.Affected, Affected{Session: a, Locked: i == 0})
-		p.Remove = append(p.Remove, a.File)
-		p.Remove = append(p.Remove, a.TailPaths...)
-		deleting[a.ID] = true
+		deleting[a.Key()] = true
 	}
+	p.Remove, _ = removalPaths(env, all)
 
 	if s.RootMissing {
 		p.Blockers = append(p.Blockers, Blocker{s.ID, "project folder is missing — use 'delete from Claude' instead"})
@@ -71,7 +70,7 @@ func PlanDeleteWithData(env Env, id string) (Plan, error) {
 	for _, a := range all {
 		if a.Running {
 			reason := fmt.Sprintf("session is running (pid %d)", a.PID)
-			if a.ID != s.ID {
+			if a.Key() != s.Key() {
 				reason = fmt.Sprintf("nested session %s is running (pid %d)", short(a.ID), a.PID)
 			}
 			p.Blockers = append(p.Blockers, Blocker{a.ID, reason})
@@ -105,7 +104,7 @@ func short(id string) string {
 // moves the project folder to the OS trash, then removes the Claude files. If
 // the trash step fails nothing in Claude's storage has been touched.
 func ApplyDeleteWithData(env Env, p Plan, c Consent) (*backup.Manifest, error) {
-	ss, ids, err := checkConsent(p, c)
+	ss, keys, err := checkConsent(p, c)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +117,7 @@ func ApplyDeleteWithData(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 	if _, err := os.Lstat(p.Root); err != nil {
 		return nil, fmt.Errorf("%w: project folder is missing — use 'delete from Claude' instead", ErrBlocked)
 	}
-	rm, err := prepareRemoval(env, p, c, ss, ids)
+	rm, err := prepareRemoval(env, p, c, ss, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +142,7 @@ func ApplyDeleteWithData(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 	if err := m.Save(env.ToolDir); err != nil {
 		return m, fmt.Errorf("save manifest: %w", err)
 	}
-	return m, rm.execute(env, m, ids)
+	return m, rm.execute(env, m)
 }
 
 // recheckProcsUnder blocks when any live Claude process runs in root or below,

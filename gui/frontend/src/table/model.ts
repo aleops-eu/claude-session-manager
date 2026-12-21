@@ -56,7 +56,7 @@ export function sortRows(rows: Row[], col: SortCol, desc: boolean): Row[] {
     const kb = key(b, col);
     if (ka < kb) return -dir;
     if (ka > kb) return dir;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
   });
 }
 

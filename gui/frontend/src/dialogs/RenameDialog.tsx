@@ -31,7 +31,7 @@ export default function RenameDialog({ id, currentName, onCancel, onDone, onRefr
       submitting.current = false;
       return;
     }
-    const res = await run({ planId: plan.id, name: name.trim(), consented: (plan.affected ?? []).map((a) => a.id) });
+    const res = await run({ planId: plan.id, name: name.trim(), consented: (plan.affected ?? []).map((a) => a.key) });
     submitting.current = false;
     if (res) onDone(res);
     else onRefresh();

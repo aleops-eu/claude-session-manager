@@ -16,7 +16,11 @@ func PlanDeleteWithDataMany(env Env, ids []string) ([]Plan, error) {
 	}
 	selected := map[string]bool{}
 	for _, id := range ids {
-		selected[id] = true
+		s, err := find(env, id)
+		if err != nil {
+			return nil, err
+		}
+		selected[s.Key()] = true
 	}
 	var out []Plan
 	for i, p := range all {
@@ -36,7 +40,7 @@ func PlanDeleteWithDataMany(env Env, ids []string) ([]Plan, error) {
 			continue
 		}
 		for k := range p.Affected {
-			if selected[p.Affected[k].Session.ID] {
+			if selected[p.Affected[k].Session.Key()] {
 				p.Affected[k].Locked = true
 			}
 		}

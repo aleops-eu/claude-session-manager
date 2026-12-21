@@ -12,7 +12,7 @@ interface Common {
 }
 
 function lockedIds(p: api.uiapi.PlanDTO): string[] {
-  return (p.affected ?? []).filter((a) => a.locked).map((a) => a.id);
+  return (p.affected ?? []).filter((a) => a.locked).map((a) => a.key);
 }
 
 /** Single-session move: plans only once the destination differs from the current folder. */

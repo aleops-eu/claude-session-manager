@@ -11,7 +11,7 @@ function mk(p: Record<string, unknown>) {
   return {
     id: 'id', short: 'id', name: '', firstPrompt: '', root: '/Users/a/p', model: 'opus',
     created: '2026-01-01T10:00:00Z', modified: '2026-01-01T10:00:00Z', git: true,
-    rootMissing: false, running: false, recognized: true, size: 1024, messages: 5, ...p,
+    rootMissing: false, running: false, recognized: true, size: 1024, messages: 5, key: p.key ?? p.id ?? 'id', ...p,
   };
 }
 
@@ -170,4 +170,25 @@ describe('SessionTable', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Running/ }));
     expect(screen.getByText(/^1 session · /)).toBeInTheDocument();
   });
+
+  it('keeps one row per copy when a session id sits in two projects', () => {
+    const dup = [
+      mk({ id: 'd9', key: '-Users-a-dl/d9', short: 'd9', name: 'Copy A', root: '/Users/a/dl', modified: '2026-03-02T10:00:00Z' }),
+      mk({ id: 'd9', key: '-Users-a-pay/d9', short: 'd9', name: 'Copy B', root: '/Users/a/pay', modified: '2026-03-01T10:00:00Z' }),
+      ...rows,
+    ];
+    const r1 = { ...result, rows: dup } as unknown as api.uiapi.ListResult;
+    const onAction = vi.fn();
+    const { rerender } = render(<SessionTable result={r1} onRefresh={() => {}} onAction={onAction} onError={() => {}} />);
+    // Re-sort and refresh several times: the keyed rows must not multiply.
+    fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }));
+    rerender(<SessionTable result={{ ...r1, rows: [...dup].reverse() } as never} onRefresh={() => {}} onAction={onAction} onError={() => {}} />);
+    fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }));
+    expect(names().filter((n) => n.startsWith('Copy'))).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText(/Copy B/));
+    fireEvent.doubleClick(screen.getAllByRole('row').find((r) => r.textContent?.includes('Copy B'))!);
+    expect(onAction).toHaveBeenCalledWith({ kind: 'details', id: '-Users-a-pay/d9' });
+    expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+  });
 });
+

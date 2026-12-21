@@ -21,19 +21,18 @@ func PlanDelete(env Env, ids []string) (Plan, error) {
 	seen := map[string]bool{}
 	var ss []session.Session
 	for _, id := range ids {
-		if seen[id] {
+		s, err := find(env, id)
+		if err != nil {
+			return p, err
+		}
+		if seen[s.Key()] {
 			continue
 		}
-		seen[id] = true
-		s, ok := find(env, id)
-		if !ok {
-			return p, fmt.Errorf("session %s not found", id)
-		}
+		seen[s.Key()] = true
 		ss = append(ss, s)
 		p.Affected = append(p.Affected, Affected{Session: s, Locked: true})
-		p.Remove = append(p.Remove, s.File)
-		p.Remove = append(p.Remove, s.TailPaths...)
 	}
+	p.Remove, _ = removalPaths(env, ss)
 	if len(ss) == 1 {
 		p.Target, p.Root = ss[0], ss[0].Root
 	}
@@ -59,7 +58,8 @@ func projectDirs(ss []session.Session) map[string]bool {
 	return m
 }
 
-// otherTranscripts reports whether dir holds a .jsonl not being deleted.
+// otherTranscripts reports whether dir holds a .jsonl not being deleted;
+// deleting holds session Keys.
 func otherTranscripts(dir string, deleting map[string]bool) (bool, error) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
@@ -70,7 +70,7 @@ func otherTranscripts(dir string, deleting map[string]bool) (bool, error) {
 		if e.IsDir() || !strings.HasSuffix(n, ".jsonl") {
 			continue
 		}
-		if !deleting[strings.TrimSuffix(n, ".jsonl")] {
+		if !deleting[filepath.Base(dir)+"/"+strings.TrimSuffix(n, ".jsonl")] {
 			return true, nil
 		}
 	}
@@ -80,11 +80,11 @@ func otherTranscripts(dir string, deleting map[string]bool) (bool, error) {
 // ApplyDelete backs up and removes the planned files. On a mid-way failure it
 // returns the error together with the manifest so the caller can offer restore.
 func ApplyDelete(env Env, p Plan, c Consent) (*backup.Manifest, error) {
-	ss, ids, err := checkConsent(p, c)
+	ss, keys, err := checkConsent(p, c)
 	if err != nil {
 		return nil, err
 	}
-	rm, err := prepareRemoval(env, p, c, ss, ids)
+	rm, err := prepareRemoval(env, p, c, ss, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -97,29 +97,29 @@ func ApplyDelete(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 		discardBackup(env, m)
 		return nil, err
 	}
-	return m, rm.execute(env, m, ids)
+	return m, rm.execute(env, m)
 }
 
 // checkConsent verifies blockers and per-session consent and returns the
-// affected sessions with their ids.
+// affected sessions with their Keys.
 func checkConsent(p Plan, c Consent) ([]session.Session, map[string]bool, error) {
 	if len(p.Blockers) > 0 {
 		return nil, nil, blockedErr(p.Blockers)
 	}
 	var missing []string
 	ss := make([]session.Session, 0, len(p.Affected))
-	ids := map[string]bool{}
+	keys := map[string]bool{}
 	for _, a := range p.Affected {
 		ss = append(ss, a.Session)
-		ids[a.Session.ID] = true
-		if !c.Sessions[a.Session.ID] {
+		keys[a.Session.Key()] = true
+		if !consented(c, a.Session, p.Affected) {
 			missing = append(missing, a.Session.ID)
 		}
 	}
 	if len(missing) > 0 {
 		return nil, nil, &ConsentMissingError{Missing: missing}
 	}
-	return ss, ids, nil
+	return ss, keys, nil
 }
 
 // removeAll is replaced in tests.
@@ -135,17 +135,19 @@ func discardBackup(env Env, m *backup.Manifest) {
 // removal is the validated set of Claude-side paths to back up and remove.
 type removal struct {
 	targets, projDirs []string
+	historyIDs        map[string]bool // ids no remaining copy uses
 }
 
-func prepareRemoval(env Env, p Plan, c Consent, ss []session.Session, ids map[string]bool) (removal, error) {
+func prepareRemoval(env Env, p Plan, c Consent, ss []session.Session, keys map[string]bool) (removal, error) {
 	var rm removal
+	_, rm.historyIDs = removalPaths(env, ss)
 	if c.IncludeMemory {
 		if !p.MemoryDeletable {
 			return rm, fmt.Errorf("%w: project memory is not deletable, other sessions remain", ErrBlocked)
 		}
 		// Re-check against the disk: sessions may have appeared since planning.
 		for dir := range projectDirs(ss) {
-			left, err := otherTranscripts(dir, ids)
+			left, err := otherTranscripts(dir, keys)
 			if err != nil {
 				return rm, err
 			}
@@ -175,7 +177,7 @@ func prepareRemoval(env Env, p Plan, c Consent, ss []session.Session, ids map[st
 }
 
 // execute removes the targets and history lines and saves the manifest.
-func (rm removal) execute(env Env, m *backup.Manifest, ids map[string]bool) error {
+func (rm removal) execute(env Env, m *backup.Manifest) error {
 	for _, t := range rm.targets {
 		if err := removeAll(t); err != nil {
 			return fmt.Errorf("remove %s: %w", t, err)
@@ -185,7 +187,7 @@ func (rm removal) execute(env Env, m *backup.Manifest, ids map[string]bool) erro
 		// Non-recursive: only succeeds when nothing else remains.
 		_ = os.Remove(d)
 	}
-	removed, err := sharedfile.RemoveHistorySessions(env.Cfg.HistoryFile(), ids)
+	removed, err := sharedfile.RemoveHistorySessions(env.Cfg.HistoryFile(), rm.historyIDs)
 	if err != nil {
 		return fmt.Errorf("history: %w", err)
 	}

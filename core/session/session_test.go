@@ -315,3 +315,33 @@ func TestFolderCacheDir(t *testing.T) {
 		t.Fatal("empty base must disable the cache")
 	}
 }
+
+func TestFindByPrefix_CopiesInSeveralProjects(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a")
+	ss := []Session{
+		{ID: "abc123", ProjectDir: "/p/-x-a", Root: a},
+		{ID: "abc123", ProjectDir: "/p/-x-b", Root: filepath.Join(dir, "b")},
+	}
+	if err := os.MkdirAll(a, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := FindByPrefix(ss, "abc")
+	if err == nil || !strings.Contains(err.Error(), "several projects") {
+		t.Fatalf("err = %v", err)
+	}
+	s, err := FindByPrefix(ss, filepath.Join(a, "abc"))
+	if err != nil || s.ProjectDir != "/p/-x-a" {
+		t.Fatalf("by root: %v %v", s, err)
+	}
+	s, err = FindByPrefix(ss, "-x-b/abc")
+	if err != nil || s.ProjectDir != "/p/-x-b" {
+		t.Fatalf("by project dir: %v %v", s, err)
+	}
+	if s, err := Find(ss, ss[1].Key()); err != nil || s.Root != ss[1].Root {
+		t.Fatalf("Find by key: %v %v", s, err)
+	}
+	if _, err := Find(ss, "abc123"); err == nil {
+		t.Fatal("Find by bare id must be ambiguous")
+	}
+}

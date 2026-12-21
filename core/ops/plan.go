@@ -5,6 +5,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -91,14 +92,27 @@ func blockedErr(bs []Blocker) error {
 
 // recheckRunning re-reads running state right before a mutation.
 func recheckRunning(env Env, ss []session.Session) error {
-	run, err := session.RunningSessions(env.Cfg)
+	procs, err := session.RunningProcesses(env.Cfg)
 	if err != nil {
 		return err
 	}
+	// Judge against the planned sessions plus the rest of the scan, so a copy
+	// of the same id running in another project folder is told apart.
+	now := make([]session.Session, 0, len(ss)+len(env.Sessions))
+	seen := map[string]bool{}
+	for _, s := range append(append([]session.Session(nil), ss...), env.Sessions...) {
+		if seen[s.Key()] {
+			continue
+		}
+		seen[s.Key()] = true
+		s.Running, s.PID = false, 0
+		now = append(now, s)
+	}
+	session.MarkRunning(now, procs)
 	var bs []Blocker
-	for _, s := range ss {
-		if pid, ok := run[s.ID]; ok {
-			bs = append(bs, Blocker{s.ID, fmt.Sprintf("session is running (pid %d)", pid)})
+	for _, s := range now[:countUnique(ss)] {
+		if s.Running {
+			bs = append(bs, Blocker{s.ID, fmt.Sprintf("session is running (pid %d)", s.PID)})
 		}
 	}
 	if len(bs) > 0 {
@@ -108,11 +122,75 @@ func recheckRunning(env Env, ss []session.Session) error {
 	return nil
 }
 
-func find(env Env, id string) (session.Session, bool) {
-	for _, s := range env.Sessions {
-		if s.ID == id {
-			return s, true
+func countUnique(ss []session.Session) int {
+	seen := map[string]bool{}
+	for _, s := range ss {
+		seen[s.Key()] = true
+	}
+	return len(seen)
+}
+
+// find resolves a session reference: a session Key, or an id that only one
+// session has.
+func find(env Env, ref string) (session.Session, error) {
+	return session.Find(env.Sessions, ref)
+}
+
+// consented reports whether c covers s: by its Key, or by its bare id when no
+// other affected session shares that id.
+func consented(c Consent, s session.Session, affected []Affected) bool {
+	if c.Sessions[s.Key()] {
+		return true
+	}
+	if !c.Sessions[s.ID] {
+		return false
+	}
+	for _, a := range affected {
+		if a.Session.ID == s.ID && a.Session.Key() != s.Key() {
+			return false
 		}
 	}
-	return session.Session{}, false
+	return true
+}
+
+// sharedByID are the paths Claude keys by session id alone, outside the
+// project folder: they belong to every copy of that id.
+func sharedByID(env Env, s session.Session) map[string]bool {
+	return map[string]bool{
+		filepath.Join(env.Cfg.FileHistoryDir(), s.ID):          true,
+		filepath.Join(env.Cfg.SessionEnvDir(), s.ID):           true,
+		filepath.Join(env.Cfg.ConfigDir, "debug", s.ID+".txt"): true,
+	}
+}
+
+// removalPaths lists what deleting the sessions removes: each transcript and
+// its tail paths, except id-keyed data still used by a copy that stays.
+// It also returns the ids whose history lines may go.
+func removalPaths(env Env, ss []session.Session) (remove []string, historyIDs map[string]bool) {
+	deleting := map[string]bool{}
+	for _, s := range ss {
+		deleting[s.Key()] = true
+	}
+	kept := map[string]bool{}
+	for _, o := range env.Sessions {
+		if !deleting[o.Key()] {
+			kept[o.ID] = true
+		}
+	}
+	historyIDs = map[string]bool{}
+	for _, s := range ss {
+		remove = append(remove, s.File)
+		if !kept[s.ID] {
+			remove = append(remove, s.TailPaths...)
+			historyIDs[s.ID] = true
+			continue
+		}
+		shared := sharedByID(env, s)
+		for _, t := range s.TailPaths {
+			if !shared[t] {
+				remove = append(remove, t)
+			}
+		}
+	}
+	return remove, historyIDs
 }

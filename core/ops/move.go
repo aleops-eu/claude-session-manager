@@ -56,11 +56,11 @@ var (
 // every session rooted in it (nested folders included) and all Claude Code
 // references to them.
 func PlanMove(env Env, id, newRoot string) (Plan, error) {
-	s, ok := find(env, id)
-	if !ok {
-		return Plan{}, fmt.Errorf("session %s not found", id)
+	s, err := find(env, id)
+	if err != nil {
+		return Plan{}, err
 	}
-	return planMove(env, s, newRoot, map[string]bool{id: true})
+	return planMove(env, s, newRoot, map[string]bool{s.Key(): true})
 }
 
 // PlanMoveInto plans moving the projects of the selected sessions into parent,
@@ -80,14 +80,14 @@ func PlanMoveInto(env Env, ids []string, parent string) ([]Plan, error) {
 	selected := map[string]bool{}
 	var ss []session.Session
 	for _, id := range ids {
-		if selected[id] {
+		s, err := find(env, id)
+		if err != nil {
+			return nil, err
+		}
+		if selected[s.Key()] {
 			continue
 		}
-		s, ok := find(env, id)
-		if !ok {
-			return nil, fmt.Errorf("session %s not found", id)
-		}
-		selected[id] = true
+		selected[s.Key()] = true
 		ss = append(ss, s)
 	}
 	var tops []session.Session
@@ -168,13 +168,13 @@ func planMove(env Env, s session.Session, newRoot string, selected map[string]bo
 		return p, fmt.Errorf("destination is empty")
 	}
 	for _, a := range sessionsUnder(env, s) {
-		p.Affected = append(p.Affected, Affected{Session: a, NewRoot: swapRoot(a.Root, s.Root, p.NewRoot), Locked: selected[a.ID]})
+		p.Affected = append(p.Affected, Affected{Session: a, NewRoot: swapRoot(a.Root, s.Root, p.NewRoot), Locked: selected[a.Key()]})
 	}
 	p.Blockers = append(p.Blockers, folderBlockers(env, s.ID, s.Root, p.NewRoot)...)
 	for _, a := range p.Affected {
 		if a.Session.Running {
 			reason := fmt.Sprintf("session is running (pid %d)", a.Session.PID)
-			if a.Session.ID != s.ID {
+			if a.Session.Key() != s.Key() {
 				reason = fmt.Sprintf("nested session %s is running (pid %d)", short(a.Session.ID), a.Session.PID)
 			}
 			p.Blockers = append(p.Blockers, Blocker{a.Session.ID, reason})
@@ -204,7 +204,7 @@ func planMove(env Env, s session.Session, newRoot string, selected map[string]bo
 func sessionsUnder(env Env, s session.Session) []session.Session {
 	var others []session.Session
 	for _, o := range AffectedUnder(env, s.Root) {
-		if o.ID != s.ID {
+		if o.Key() != s.Key() {
 			others = append(others, o)
 		}
 	}
@@ -297,7 +297,7 @@ func projectMoves(env Env, p Plan) ([]dirMove, []Blocker) {
 	var order []string
 	affected := map[string]bool{}
 	for _, a := range p.Affected {
-		affected[a.Session.ID] = true
+		affected[a.Session.Key()] = true
 	}
 	for _, a := range p.Affected {
 		enc, err := paths.EncodeProjectDir(a.NewRoot)
@@ -326,7 +326,7 @@ func projectMoves(env Env, p Plan) ([]dirMove, []Blocker) {
 		}
 	}
 	for _, o := range env.Sessions {
-		if _, ok := dst[o.ProjectDir]; ok && !affected[o.ID] && o.Root != "" {
+		if _, ok := dst[o.ProjectDir]; ok && !affected[o.Key()] && o.Root != "" {
 			bs = append(bs, Blocker{o.ID, fmt.Sprintf("Claude project folder %s also holds a session of another folder (%s)", o.ProjectDir, o.Root)})
 		}
 	}
@@ -379,7 +379,7 @@ func (e *RollbackError) Unwrap() error { return e.Cause }
 // in reverse order and the backup is discarded. If undoing fails too, a
 // *RollbackError and the manifest are returned.
 func ApplyMove(env Env, p Plan, c Consent) (*backup.Manifest, error) {
-	ss, ids, err := checkConsent(p, c)
+	ss, _, err := checkConsent(p, c)
 	if err != nil {
 		return nil, err
 	}
@@ -424,6 +424,10 @@ func ApplyMove(env Env, p Plan, c Consent) (*backup.Manifest, error) {
 	tx := &moveTx{env: env, m: m, root: p.Root, newRoot: p.NewRoot, stored: map[string]string{}}
 	for _, e := range m.Entries {
 		tx.stored[e.Orig] = filepath.Join(env.ToolDir, "backups", m.ID, e.Stored)
+	}
+	ids := map[string]bool{}
+	for _, x := range ss {
+		ids[x.ID] = true
 	}
 	if err := tx.run(files, moves, ids); err != nil {
 		return tx.fail(err)

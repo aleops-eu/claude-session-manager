@@ -11,6 +11,9 @@ import (
 
 // Row is one session in the list.
 type Row struct {
+	// Key identifies the row: the same session id can sit in two project
+	// folders. Every call that names a session takes this, not ID.
+	Key         string `json:"key"`
 	ID          string `json:"id"`
 	Short       string `json:"short"`
 	Name        string `json:"name"`
@@ -97,7 +100,7 @@ type ApplyResult struct {
 
 func toRow(s session.Session) Row {
 	r := Row{
-		ID: s.ID, Short: shortID(s.ID), Name: s.Name, FirstPrompt: s.Meta.FirstPrompt,
+		Key: s.Key(), ID: s.ID, Short: shortID(s.ID), Name: s.Name, FirstPrompt: s.Meta.FirstPrompt,
 		Root: s.Root, Model: s.Meta.LastModel,
 		Git: s.HasGit, RootMissing: s.RootMissing, Running: s.Running,
 		Recognized: s.Meta.Recognized, Size: s.Size, Messages: s.Meta.Messages,

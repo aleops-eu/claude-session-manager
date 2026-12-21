@@ -105,22 +105,18 @@ func (s *Service) List() ListResult {
 	return res
 }
 
-func (s *Service) findLocked(id string) (session.Session, bool) {
-	for _, ss := range s.sessions {
-		if ss.ID == id {
-			return ss, true
-		}
-	}
-	return session.Session{}, false
+// findLocked resolves a row Key (or an id only one session has).
+func (s *Service) findLocked(key string) (session.Session, error) {
+	return session.Find(s.sessions, key)
 }
 
 // Details returns the long-form metadata of a session from the last scan.
 func (s *Service) Details(id string) (Details, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ss, ok := s.findLocked(id)
-	if !ok {
-		return Details{}, fmt.Errorf("session %s not found", id)
+	ss, err := s.findLocked(id)
+	if err != nil {
+		return Details{}, err
 	}
 	return Details{
 		Row: toRow(ss), Cwds: nonNil(ss.Meta.Cwds), Models: nonNil(ss.Meta.Models),
@@ -283,25 +279,25 @@ func (s *Service) Apply(r ApplyRequest) ApplyResult {
 	return res
 }
 
-func (s *Service) rootOf(id string) (string, error) {
-	ss, ok := s.findLocked(id)
-	if !ok {
-		return "", fmt.Errorf("session %s not found", id)
+func (s *Service) rootOf(key string) (session.Session, error) {
+	ss, err := s.findLocked(key)
+	if err != nil {
+		return ss, err
 	}
 	if ss.Root == "" {
-		return "", errors.New("project folder is unknown")
+		return ss, errors.New("project folder is unknown")
 	}
 	if st, err := os.Stat(ss.Root); err != nil || !st.IsDir() {
-		return "", fmt.Errorf("project folder %s is missing", ss.Root)
+		return ss, fmt.Errorf("project folder %s is missing", ss.Root)
 	}
-	return ss.Root, nil
+	return ss, nil
 }
 
 // Open resumes the session in a terminal at its project folder.
 func (s *Service) Open(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	root, err := s.rootOf(id)
+	ss, err := s.rootOf(id)
 	if err != nil {
 		return err
 	}
@@ -313,7 +309,7 @@ func (s *Service) Open(id string) error {
 	if s.cfg.Explicit {
 		cfgDir = s.cfg.ConfigDir
 	}
-	c, err := launch.TerminalCommand(s.goos, root, id, tmpl, cfgDir, s.lookPath)
+	c, err := launch.TerminalCommand(s.goos, ss.Root, ss.ID, tmpl, cfgDir, s.lookPath)
 	if err != nil {
 		return err
 	}
@@ -324,9 +320,9 @@ func (s *Service) Open(id string) error {
 func (s *Service) Reveal(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	root, err := s.rootOf(id)
+	ss, err := s.rootOf(id)
 	if err != nil {
 		return err
 	}
-	return s.run(launch.RevealCommand(s.goos, root))
+	return s.run(launch.RevealCommand(s.goos, ss.Root))
 }

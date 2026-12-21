@@ -30,6 +30,42 @@ type Session struct {
 	TailPaths   []string        `json:"tailPaths"` // existing: <uuid>/, file-history/<uuid>, session-env/<uuid>, debug/<uuid>.txt
 }
 
+// Key identifies a session uniquely: the Claude project folder name plus the
+// session id. The id alone is not unique when the same transcript sits in two
+// project folders (a copy, or a move that the still-running session undid).
+func (s Session) Key() string { return filepath.Base(s.ProjectDir) + "/" + s.ID }
+
+// Find returns the session named by ref: a Key, or a bare id held by exactly
+// one session.
+func Find(ss []Session, ref string) (Session, error) {
+	var found []Session
+	for _, x := range ss {
+		if x.Key() == ref || (!strings.Contains(ref, "/") && x.ID == ref) {
+			found = append(found, x)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return Session{}, fmt.Errorf("session %s not found", ref)
+	case 1:
+		return found[0], nil
+	}
+	return Session{}, ambiguousCopies(ref, found)
+}
+
+func ambiguousCopies(ref string, found []Session) error {
+	where := make([]string, len(found))
+	for i, f := range found {
+		where[i] = f.Root
+		if where[i] == "" {
+			where[i] = f.ProjectDir
+		}
+	}
+	sort.Strings(where)
+	return fmt.Errorf("session %s is in several projects (%s): name the project folder too, as <folder>/%s",
+		ref, strings.Join(where, ", "), ref)
+}
+
 type candidate struct {
 	dir, file string
 	info      os.FileInfo
@@ -68,7 +104,7 @@ func Scan(cfg paths.Config, cacheDir string) ([]Session, error) {
 	}
 
 	cache := loadCache(cacheDir)
-	running, _ := RunningSessions(cfg)
+	procs, _ := RunningProcesses(cfg)
 
 	out := make([]Session, len(cands))
 	fresh := make([]cacheEntry, len(cands))
@@ -113,15 +149,40 @@ func Scan(cfg paths.Config, cacheDir string) ([]Session, error) {
 		if !failed[i] {
 			next[c.file] = fresh[i]
 		}
-		if pid, ok := running[out[i].ID]; ok {
-			out[i].Running, out[i].PID = true, pid
-		}
 	}
+	MarkRunning(out, procs)
 	if changed {
 		saveCache(cacheDir, next)
 	}
 	SortBy(out, ColModified, true)
 	return out, nil
+}
+
+// MarkRunning flags the sessions of live processes. When one id sits in
+// several project folders, only the copy whose folder matches the process's
+// working directory is flagged; if none matches, every copy is, to stay safe.
+func MarkRunning(out []Session, procs []Proc) {
+	for _, p := range procs {
+		var copies []int
+		match := -1
+		for i := range out {
+			if out[i].ID != p.SessionID {
+				continue
+			}
+			copies = append(copies, i)
+			if p.Cwd != "" {
+				if enc, err := paths.EncodeProjectDir(p.Cwd); err == nil && enc == filepath.Base(out[i].ProjectDir) {
+					match = i
+				}
+			}
+		}
+		if match >= 0 && len(copies) > 1 {
+			copies = []int{match}
+		}
+		for _, i := range copies {
+			out[i].Running, out[i].PID = true, p.PID
+		}
+	}
 }
 
 func build(cfg paths.Config, c candidate, m transcript.Meta) Session {
@@ -183,24 +244,49 @@ func treeSize(p string) int64 {
 	return n
 }
 
-// FindByPrefix returns the single session whose ID starts with prefix.
-func FindByPrefix(s []Session, prefix string) (Session, error) {
+// FindByPrefix returns the single session named by ref: an id prefix, or
+// <folder>/<id prefix> where folder is the project folder (as a path) or the
+// Claude project folder name; the folder form picks one copy of a session id
+// that sits in several projects.
+func FindByPrefix(s []Session, ref string) (Session, error) {
+	folder, prefix := "", ref
+	if i := strings.LastIndexAny(ref, `/\`); i >= 0 {
+		folder, prefix = ref[:i], ref[i+1:]
+	}
 	var found []Session
 	for _, x := range s {
-		if prefix != "" && strings.HasPrefix(x.ID, prefix) {
+		if prefix != "" && strings.HasPrefix(x.ID, prefix) && inFolder(x, folder) {
 			found = append(found, x)
 		}
 	}
 	switch len(found) {
 	case 0:
-		return Session{}, fmt.Errorf("session %q not found", prefix)
+		return Session{}, fmt.Errorf("session %q not found", ref)
 	case 1:
 		return found[0], nil
 	}
-	ids := make([]string, len(found))
-	for i, f := range found {
-		ids[i] = f.ID
+	ids := make([]string, 0, len(found))
+	seen := map[string]bool{}
+	for _, f := range found {
+		if !seen[f.ID] {
+			seen[f.ID] = true
+			ids = append(ids, f.ID)
+		}
+	}
+	if len(ids) == 1 {
+		return Session{}, ambiguousCopies(ref, found)
 	}
 	sort.Strings(ids)
-	return Session{}, fmt.Errorf("prefix %q is ambiguous: %s", prefix, strings.Join(ids, ", "))
+	return Session{}, fmt.Errorf("prefix %q is ambiguous: %s", ref, strings.Join(ids, ", "))
+}
+
+func inFolder(s Session, folder string) bool {
+	if folder == "" {
+		return true
+	}
+	if folder == filepath.Base(s.ProjectDir) {
+		return true
+	}
+	abs, err := filepath.Abs(folder)
+	return err == nil && s.Root != "" && paths.SamePathKey(abs) == paths.SamePathKey(s.Root)
 }

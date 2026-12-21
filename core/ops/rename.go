@@ -1,7 +1,6 @@
 package ops
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/alexleyn/csm/core/session"
@@ -10,9 +9,9 @@ import (
 
 // PlanRename plans appending a custom title to a session.
 func PlanRename(env Env, id, name string) (Plan, error) {
-	s, ok := find(env, id)
-	if !ok {
-		return Plan{}, fmt.Errorf("session %s not found", id)
+	s, err := find(env, id)
+	if err != nil {
+		return Plan{}, err
 	}
 	p := Plan{Op: "rename", Target: s, Root: s.Root,
 		Affected: []Affected{{Session: s, Locked: true}}}

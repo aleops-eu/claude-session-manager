@@ -91,6 +91,7 @@ export namespace toolconfig {
 export namespace uiapi {
 	
 	export class AffectedDTO {
+	    key: string;
 	    id: string;
 	    short: string;
 	    name: string;
@@ -114,6 +115,7 @@ export namespace uiapi {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
 	        this.id = source["id"];
 	        this.short = source["short"];
 	        this.name = source["name"];
@@ -263,6 +265,7 @@ export namespace uiapi {
 	    }
 	}
 	export class Details {
+	    key: string;
 	    id: string;
 	    short: string;
 	    name: string;
@@ -289,6 +292,7 @@ export namespace uiapi {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
 	        this.id = source["id"];
 	        this.short = source["short"];
 	        this.name = source["name"];
@@ -311,6 +315,7 @@ export namespace uiapi {
 	    }
 	}
 	export class Row {
+	    key: string;
 	    id: string;
 	    short: string;
 	    name: string;
@@ -332,6 +337,7 @@ export namespace uiapi {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
 	        this.id = source["id"];
 	        this.short = source["short"];
 	        this.name = source["name"];

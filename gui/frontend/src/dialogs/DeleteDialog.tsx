@@ -39,11 +39,11 @@ export default function DeleteDialog({ ids, onCancel, onDone, onRefresh }: Props
 
   const affected = plan?.affected ?? [];
   const total = affected.reduce((n, a) => n + a.size, 0);
-  const ok = plan !== null && canConfirm(plan, new Set(affected.map((a) => a.id)));
+  const ok = plan !== null && canConfirm(plan, new Set(affected.map((a) => a.key)));
 
   const confirm = async () => {
     if (!plan || !ok || busy) return;
-    const res = await run({ planId: plan.id, includeMemory: memory && plan.memoryDeletable, consented: affected.map((a) => a.id) });
+    const res = await run({ planId: plan.id, includeMemory: memory && plan.memoryDeletable, consented: affected.map((a) => a.key) });
     if (res) onDone(res);
     else {
       onRefresh();
@@ -74,7 +74,7 @@ export default function DeleteDialog({ ids, onCancel, onDone, onRefresh }: Props
       {affected.length > 1 && (
         <ul className="plain">
           {affected.map((a) => (
-            <li key={a.id}>{sessionLabel(a)}</li>
+            <li key={a.key}>{sessionLabel(a)}</li>
           ))}
         </ul>
       )}

@@ -75,14 +75,24 @@ func planRestoreMove(env Env, m *backup.Manifest) (Plan, error) {
 		return Plan{Blockers: []Blocker{{Reason: "backup has no move information"}}}, nil
 	}
 	sid := m.Move.SessionIDs[0]
-	s, ok := find(env, sid)
-	if !ok {
+	var s session.Session
+	exists := false
+	for _, x := range env.Sessions {
+		if x.ID != sid {
+			continue
+		}
+		exists = true
+		if x.Root != "" && paths.SamePathKey(x.Root) == paths.SamePathKey(m.Move.NewRoot) {
+			s = x
+		}
+	}
+	if !exists {
 		return Plan{Blockers: []Blocker{{SessionID: sid, Reason: "session " + shortID(sid) + " no longer exists"}}}, nil
 	}
-	if s.Root == "" || paths.SamePathKey(s.Root) != paths.SamePathKey(m.Move.NewRoot) {
+	if s.ID == "" {
 		return Plan{Blockers: []Blocker{{SessionID: sid, Reason: "session is no longer at " + m.Move.NewRoot}}}, nil
 	}
-	mp, err := PlanMove(env, sid, m.Move.OldRoot)
+	mp, err := PlanMove(env, s.Key(), m.Move.OldRoot)
 	if err != nil {
 		return mp, err
 	}
@@ -149,11 +159,11 @@ func applyRestoreMove(env Env, m *backup.Manifest, p Plan, c Consent) error {
 	}
 	planned := map[string]bool{}
 	for _, a := range p.Affected {
-		planned[a.Session.ID] = true
+		planned[a.Session.Key()] = true
 	}
 	same := len(planned) == len(mp.Affected)
 	for _, a := range mp.Affected {
-		same = same && planned[a.Session.ID]
+		same = same && planned[a.Session.Key()]
 	}
 	if !same {
 		return fmt.Errorf("%w: the sessions in %s changed since planning; plan the restore again", ErrBlocked, m.Move.NewRoot)
@@ -161,10 +171,10 @@ func applyRestoreMove(env Env, m *backup.Manifest, p Plan, c Consent) error {
 	full := Consent{Sessions: map[string]bool{}}
 	var missing []string
 	for _, a := range mp.Affected {
-		if !a.Locked && !c.Sessions[a.Session.ID] {
+		if !a.Locked && !consented(c, a.Session, mp.Affected) {
 			missing = append(missing, a.Session.ID)
 		}
-		full.Sessions[a.Session.ID] = true
+		full.Sessions[a.Session.Key()] = true
 	}
 	if len(missing) > 0 {
 		return &ConsentMissingError{Missing: missing}
