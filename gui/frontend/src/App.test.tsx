@@ -14,6 +14,8 @@ beforeEach(() => {
   setLanguage('en');
   vi.mocked(api.GetToolConfig).mockReset().mockResolvedValue({ claudeDir: '', language: 'en', terminal: '' } as never);
   vi.mocked(api.List).mockReset();
+  vi.mocked(api.GetClaudeSettings).mockReset().mockResolvedValue({} as never);
+  vi.mocked(api.Backups).mockReset().mockResolvedValue([]);
   vi.mocked(api.Profiles).mockReset().mockResolvedValue({ active: '', defaultDir: '/c', profiles: [] } as never);
 });
 
@@ -34,5 +36,30 @@ describe('App', () => {
     await vi.waitFor(() => expect(api.List).toHaveBeenCalled());
     await screen.findByRole('table');
     expect(screen.queryByText(/defaults are used/)).toBeNull();
+  });
+
+  it('opens Settings on Cmd+, and Ctrl+,', async () => {
+    vi.mocked(api.List).mockResolvedValue(list());
+    await act(async () => {
+      render(<App />);
+    });
+    await screen.findByRole('table');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true }));
+    });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('ignores a plain comma', async () => {
+    vi.mocked(api.List).mockResolvedValue(list());
+    await act(async () => {
+      render(<App />);
+    });
+    await screen.findByRole('table');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: ',' }));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

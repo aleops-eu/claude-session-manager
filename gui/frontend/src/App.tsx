@@ -47,6 +47,17 @@ export default function App() {
     return () => window.removeEventListener('focus', load);
   }, [load]);
 
+  // Cmd+, on macOS (Ctrl+, elsewhere) opens Settings, as in other desktop apps.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== ',' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      setOpenDialog((cur) => (cur?.kind === 'settings' ? cur : { kind: 'settings' }));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <>
       <UpdateBanner info={update} />
@@ -93,7 +104,7 @@ export default function App() {
         load();
       },
     };
-    const row = (id: string) => result?.rows?.find((r) => r.id === id);
+    const row = (id: string) => result?.rows?.find((r) => r.key === id);
     switch (a.kind) {
       case 'rename': {
         const r = row(a.ids[0]);
