@@ -171,5 +171,11 @@
   "update.current": "Current version: {version}",
   "update.auto": "Check for updates automatically",
   "update.checkNow": "Check now",
-  "update.upToDate": "You have the latest version"
+  "update.upToDate": "You have the latest version",
+  "menu.openRemote": "Open with Remote Control",
+  "menu.remoteLink": "Open on claude.ai",
+  "menu.runningRemote": "The session is already running; turn Remote Control on there with /remote-control",
+  "table.remoteControl": "Remote Control was turned on in this session · open on claude.ai",
+  "settings.remoteControl.hint": "Enable Remote Control for all sessions, so they can be continued from claude.ai or the Claude app. Applies to sessions started afterwards. Default: off.",
+  "update.latestVersion": "You have the latest version ({version})"
 }

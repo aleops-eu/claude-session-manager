@@ -17,6 +17,7 @@ type ClaudeSettings struct {
 	CleanupPeriodDays               *int   `json:"cleanupPeriodDays"`
 	DesktopSessionCleanupPeriodDays *int   `json:"desktopSessionCleanupPeriodDays"`
 	FileCheckpointingEnabled        *bool  `json:"fileCheckpointingEnabled"`
+	RemoteControlAtStartup          *bool  `json:"remoteControlAtStartup"`
 	Path                            string `json:"path"`
 }
 
@@ -43,7 +44,7 @@ func (s *Service) GetClaudeSettings(scope, projectRoot string) (ClaudeSettings, 
 	}
 	path := settings.File(s.cfg, sc, projectRoot)
 	out := ClaudeSettings{Scope: scope, ProjectRoot: projectRoot, Path: path}
-	for _, k := range []string{settings.KeyCleanupPeriodDays, settings.KeyDesktopCleanupPeriodDays, settings.KeyFileCheckpointing} {
+	for _, k := range []string{settings.KeyCleanupPeriodDays, settings.KeyDesktopCleanupPeriodDays, settings.KeyFileCheckpointing, settings.KeyRemoteControlAtStartup} {
 		v, set, err := settings.Get(path, k)
 		if err != nil {
 			return ClaudeSettings{}, err
@@ -59,8 +60,11 @@ func (s *Service) GetClaudeSettings(scope, projectRoot string) (ClaudeSettings, 
 				out.DesktopSessionCleanupPeriodDays = &x
 			}
 		case bool:
-			if k == settings.KeyFileCheckpointing {
+			switch k {
+			case settings.KeyFileCheckpointing:
 				out.FileCheckpointingEnabled = &x
+			case settings.KeyRemoteControlAtStartup:
+				out.RemoteControlAtStartup = &x
 			}
 		}
 	}

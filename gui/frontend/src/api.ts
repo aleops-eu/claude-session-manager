@@ -12,6 +12,8 @@ export {
   GetToolConfig,
   List,
   Open,
+  OpenRemote,
+  OpenRemoteLink,
   AddProfile,
   Profiles,
   RemoveProfile,
@@ -35,4 +37,12 @@ export { uiapi, toolconfig, main } from '../wailsjs/go/models';
 /** Native folder picker; resolves to '' when the user cancels. */
 export function chooseDirectory(title: string): Promise<string> {
   return ChooseDirectory(title);
+}
+
+type RuntimeEvents = { EventsOn?: (name: string, cb: (...data: unknown[]) => void) => () => void };
+
+/** Subscribes to an event the native menu sends; a no-op outside the app. */
+export function onMenu(name: 'menu:check-updates' | 'menu:settings', cb: () => void): () => void {
+  const rt = (window as unknown as { runtime?: RuntimeEvents }).runtime;
+  return rt?.EventsOn ? rt.EventsOn(name, cb) : () => {};
 }

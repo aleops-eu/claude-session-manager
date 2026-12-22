@@ -28,7 +28,7 @@ type cacheEntry struct {
 	Meta  transcript.Meta `json:"meta"`
 }
 
-const cacheVersion = 1
+const cacheVersion = 2 // 2: Remote Control session in Meta
 
 type cacheFile struct {
 	Version int                   `json:"version"`

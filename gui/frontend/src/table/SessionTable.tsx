@@ -111,6 +111,12 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
       case 'reveal':
         api.Reveal(row.key).catch((e) => onError(errText(e)));
         break;
+      case 'openRemote':
+        api.OpenRemote(row.key).catch((e) => onError(errText(e)));
+        break;
+      case 'remoteLink':
+        api.OpenRemoteLink(row.key).catch((e) => onError(errText(e)));
+        break;
       default:
         onAction({ kind: action, ids: [row.key] });
     }
@@ -174,6 +180,17 @@ export default function SessionTable({ result, onRefresh, onAction, onError }: P
                   <td className={r.name ? undefined : 'dim'}>
                     {r.running && <span className="run" title={t('table.running')} />}
                     {r.name ? r.name : name ? `${t('table.noName')} «${name}»` : t('table.noName')}
+                    {r.remoteControl && (
+                      <button
+                        className="rc"
+                        title={t('table.remoteControl')}
+                        aria-label={t('table.remoteControl')}
+                        onClick={() => api.OpenRemoteLink(r.key).catch((e) => onError(errText(e)))}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        RC
+                      </button>
+                    )}
                   </td>
                   <td className={`path mono${r.rootMissing ? ' miss' : ''}`} title={r.root}>
                     {r.rootMissing && <span title={t('table.rootMissing')}>⚠ </span>}

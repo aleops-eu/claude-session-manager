@@ -106,6 +106,7 @@ export namespace uiapi {
 	    recognized: boolean;
 	    size: number;
 	    messages: number;
+	    remoteControl: boolean;
 	    newRoot: string;
 	    locked: boolean;
 	
@@ -130,6 +131,7 @@ export namespace uiapi {
 	        this.recognized = source["recognized"];
 	        this.size = source["size"];
 	        this.messages = source["messages"];
+	        this.remoteControl = source["remoteControl"];
 	        this.newRoot = source["newRoot"];
 	        this.locked = source["locked"];
 	    }
@@ -220,6 +222,7 @@ export namespace uiapi {
 	    cleanupPeriodDays?: number;
 	    desktopSessionCleanupPeriodDays?: number;
 	    fileCheckpointingEnabled?: boolean;
+	    remoteControlAtStartup?: boolean;
 	    path: string;
 	
 	    static createFrom(source: any = {}) {
@@ -233,6 +236,7 @@ export namespace uiapi {
 	        this.cleanupPeriodDays = source["cleanupPeriodDays"];
 	        this.desktopSessionCleanupPeriodDays = source["desktopSessionCleanupPeriodDays"];
 	        this.fileCheckpointingEnabled = source["fileCheckpointingEnabled"];
+	        this.remoteControlAtStartup = source["remoteControlAtStartup"];
 	        this.path = source["path"];
 	    }
 	}
@@ -280,11 +284,13 @@ export namespace uiapi {
 	    recognized: boolean;
 	    size: number;
 	    messages: number;
+	    remoteControl: boolean;
 	    cwds: string[];
 	    models: string[];
 	    gitBranch: string;
 	    version: string;
 	    projectDir: string;
+	    remoteUrl: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Details(source);
@@ -307,11 +313,13 @@ export namespace uiapi {
 	        this.recognized = source["recognized"];
 	        this.size = source["size"];
 	        this.messages = source["messages"];
+	        this.remoteControl = source["remoteControl"];
 	        this.cwds = source["cwds"];
 	        this.models = source["models"];
 	        this.gitBranch = source["gitBranch"];
 	        this.version = source["version"];
 	        this.projectDir = source["projectDir"];
+	        this.remoteUrl = source["remoteUrl"];
 	    }
 	}
 	export class Row {
@@ -330,6 +338,7 @@ export namespace uiapi {
 	    recognized: boolean;
 	    size: number;
 	    messages: number;
+	    remoteControl: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Row(source);
@@ -352,6 +361,7 @@ export namespace uiapi {
 	        this.recognized = source["recognized"];
 	        this.size = source["size"];
 	        this.messages = source["messages"];
+	        this.remoteControl = source["remoteControl"];
 	    }
 	}
 	export class ListResult {

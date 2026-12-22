@@ -315,6 +315,14 @@ func TestOpen(t *testing.T) {
 	}
 }
 
+func TestOpen_RemoteControl(t *testing.T) {
+	e := newEnv(t)
+	_, _, code := e.run("open", e.b, "--remote-control")
+	if code != 0 || len(e.claudeArgs) != 4 || e.claudeArgs[3] != "--remote-control" {
+		t.Fatalf("code %d args %v", code, e.claudeArgs)
+	}
+}
+
 func TestRename_DryRunAndBlocked(t *testing.T) {
 	e := newEnv(t)
 	out, _, code := e.run("rename", e.b, "Zed", "--dry-run")

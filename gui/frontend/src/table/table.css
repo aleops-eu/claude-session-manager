@@ -1,4 +1,4 @@
-.win { display: flex; flex-direction: column; height: 100vh; background: #fff; color: #1d1d1f; font: 12px/1.4 -apple-system, system-ui, 'Segoe UI', sans-serif; }
+.win { display: flex; flex-direction: column; flex: 1; min-height: 0; background: #fff; color: #1d1d1f; font: 12px/1.4 -apple-system, system-ui, 'Segoe UI', sans-serif; }
 .win button { font: inherit; color: inherit; }
 .bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #0001; background: #f6f6f7; }
 .bar input { flex: 1; max-width: 260px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 12px; }
@@ -42,3 +42,5 @@ tr.sel td { background: #fdf0ea; }
   .menu { background: #2a2a2d; border-color: #fff3; }
   .menu button:hover:not(:disabled) { background: #3a3a3e; }
 }
+.rc { margin-left: 5px; padding: 0 3px; border: 1px solid #d97757; border-radius: 3px; background: transparent; color: #d97757; font-size: 6px; font-weight: 700; line-height: 9px; letter-spacing: 0.3px; vertical-align: 2px; cursor: pointer; }
+.rc:hover { background: #d977571f; }

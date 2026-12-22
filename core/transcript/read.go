@@ -26,6 +26,11 @@ type Meta struct {
 	GitBranch   string    `json:"gitBranch"`
 	Version     string    `json:"version"`
 	Recognized  bool      `json:"recognized"`
+	// RemoteSession is the Remote Control session id (cse_…) Claude Code
+	// recorded for this conversation, empty if Remote Control never ran.
+	RemoteSession string `json:"remoteSession"`
+	// RemoteURL is where the Remote Control session opens on claude.ai.
+	RemoteURL string `json:"remoteUrl"`
 }
 
 type line struct {
@@ -40,6 +45,9 @@ type line struct {
 	GitBranch   string          `json:"gitBranch"`
 	Version     string          `json:"version"`
 	Message     json.RawMessage `json:"message"`
+	Subtype     string          `json:"subtype"`
+	URL         string          `json:"url"`
+	BridgeID    string          `json:"bridgeSessionId"`
 }
 
 type message struct {
@@ -140,6 +148,15 @@ func apply(m *Meta, l *line, seenCwd, seenModel map[string]bool, gotPrompt *bool
 		m.Version = l.Version
 	}
 	switch l.Type {
+	case "bridge-session":
+		if l.BridgeID != "" && l.BridgeID != m.RemoteSession {
+			m.RemoteSession = l.BridgeID
+			m.RemoteURL = remoteURL(l.BridgeID)
+		}
+	case "system":
+		if l.Subtype == "bridge_status" && strings.HasPrefix(l.URL, "https://claude.ai/") {
+			m.RemoteURL = l.URL
+		}
 	case "custom-title":
 		m.CustomTitle = l.CustomTitle
 	case "ai-title":
@@ -166,4 +183,14 @@ func apply(m *Meta, l *line, seenCwd, seenModel map[string]bool, gotPrompt *bool
 			}
 		}
 	}
+}
+
+// remoteURL maps a Remote Control session id (cse_X) to its claude.ai page
+// (https://claude.ai/code/session_X), as Claude Code prints it.
+func remoteURL(bridgeID string) string {
+	rest, ok := strings.CutPrefix(bridgeID, "cse_")
+	if !ok || rest == "" || strings.Trim(rest, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+		return ""
+	}
+	return "https://claude.ai/code/session_" + rest
 }

@@ -190,5 +190,31 @@ describe('SessionTable', () => {
     expect(onAction).toHaveBeenCalledWith({ kind: 'details', id: '-Users-a-pay/d9' });
     expect(screen.getByText(/1 selected/)).toBeInTheDocument();
   });
-});
 
+  it('marks Remote Control sessions and opens their link or a remote resume', () => {
+    vi.mocked(api.OpenRemoteLink).mockReset().mockResolvedValue(undefined);
+    vi.mocked(api.OpenRemote).mockReset().mockResolvedValue(undefined);
+    const rc = [mk({ id: 'r1', short: 'r1', name: 'Remote', remoteControl: true }), ...rows];
+    render(<SessionTable result={{ ...result, rows: rc } as never} onRefresh={() => {}} onAction={() => {}} onError={() => {}} />);
+    const badges = screen.getAllByRole('button', { name: /Remote Control was turned on/ });
+    expect(badges).toHaveLength(1);
+    fireEvent.click(badges[0]);
+    expect(api.OpenRemoteLink).toHaveBeenCalledWith('r1');
+
+    const remoteRow = screen.getAllByRole('row').find((r) => r.textContent?.includes('Remote'))!;
+    fireEvent.click(within(remoteRow).getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open with Remote Control' }));
+    expect(api.OpenRemote).toHaveBeenCalledWith('r1');
+
+    const plainRow = screen.getAllByRole('row').find((r) => r.textContent?.includes('Alpha'))!;
+    fireEvent.click(within(plainRow).getByRole('button', { name: 'Actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Open on claude.ai' })).toBeNull();
+  });
+
+  it('does not offer a remote resume for a running session', () => {
+    setup();
+    const running = screen.getAllByRole('row').find((r) => r.textContent?.includes('Zulu'))!;
+    fireEvent.click(within(running).getByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Open with Remote Control' })).toBeDisabled();
+  });
+});

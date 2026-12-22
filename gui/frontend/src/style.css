@@ -5,6 +5,10 @@
 body {
   margin: 0;
 }
+/* Banners stack above the table; the table takes what is left, so its footer
+   (the bulk actions) stays on screen however many banners show. */
+#root { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+#root > .banner { flex: none; }
 .banner, .toast { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 12px; font-size: 12px; }
 .banner { background: #fdecea; color: #a93226; border-bottom: 1px solid #e3b0a9; }
 .banner.info { background: #e8f1fb; color: #1f4e79; border-bottom-color: #b6cfe8; }

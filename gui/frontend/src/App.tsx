@@ -23,6 +23,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [done, setDone] = useState<Applied | null>(null);
   const [update, setUpdate] = useState<api.main.UpdateInfo | null>(null);
+  // Bumped by a manual check so a banner dismissed with "Later" shows again.
+  const [updateSeq, setUpdateSeq] = useState(0);
   const [openDialog, setOpenDialog] = useState<TableAction | null>(null);
 
   const load = useCallback(() => {
@@ -47,6 +49,26 @@ export default function App() {
     return () => window.removeEventListener('focus', load);
   }, [load]);
 
+  // The macOS menu: csm → Settings… and csm → Check for Updates….
+  useEffect(() => {
+    const openSettings = () => setOpenDialog((cur) => (cur?.kind === 'settings' ? cur : { kind: 'settings' }));
+    const checkUpdates = () => {
+      Promise.resolve(Check(true)).then(
+        (i) => {
+          if (!i) return;
+          if (i.error) setToast(t('update.failed', { message: i.error }));
+          else if (i.available) {
+            setUpdate({ ...i, skipped: false } as api.main.UpdateInfo);
+            setUpdateSeq((n) => n + 1);
+          } else setToast(t('update.latestVersion', { version: i.current }));
+        },
+        (e) => setToast(t('update.failed', { message: errText(e) })),
+      );
+    };
+    const offs = [api.onMenu('menu:settings', openSettings), api.onMenu('menu:check-updates', checkUpdates)];
+    return () => offs.forEach((off) => off?.());
+  }, [t]);
+
   // Cmd+, on macOS (Ctrl+, elsewhere) opens Settings, as in other desktop apps.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,7 +82,7 @@ export default function App() {
 
   return (
     <>
-      <UpdateBanner info={update} />
+      <UpdateBanner key={updateSeq} info={update} />
       {error && (
         <div className="banner" role="alert">
           <span>{t('app.loadError', { message: error })}</span>

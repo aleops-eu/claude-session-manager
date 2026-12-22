@@ -304,3 +304,40 @@ func TestSameIDInTwoProjects_RowsAndActionsUseKey(t *testing.T) {
 		t.Fatal("bare id of a duplicated session must be rejected")
 	}
 }
+
+func TestRemoteControl_FlagOpenAndLink(t *testing.T) {
+	var rc, plain, root string
+	h := newHarness(t, func(f *testfix.Fix) {
+		root = f.ProjectRoot("a")
+		rc = f.AddSession(root, testfix.SessionOpts{ExtraLines: []string{
+			`{"type":"bridge-session","sessionId":"x","bridgeSessionId":"cse_01Abc"}`,
+		}})
+		plain = f.AddSession(root, testfix.SessionOpts{})
+	})
+	h.svc.goos = "darwin"
+	res := h.svc.List()
+	flags := map[string]bool{}
+	for _, r := range res.Rows {
+		flags[r.ID] = r.RemoteControl
+	}
+	if !flags[rc] || flags[plain] {
+		t.Fatalf("flags = %v", flags)
+	}
+	if err := h.svc.OpenRemote(plain); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(h.ran[0].Args, " "), "--remote-control") {
+		t.Fatalf("open remote = %+v", h.ran[0])
+	}
+	var opened []string
+	SetURLOpener(h.svc, func(u string) { opened = append(opened, u) })
+	if err := h.svc.OpenRemoteLink(rc); err != nil || len(opened) != 1 || opened[0] != "https://claude.ai/code/session_01Abc" {
+		t.Fatalf("link: %v %v", err, opened)
+	}
+	if err := h.svc.OpenRemoteLink(plain); err == nil {
+		t.Fatal("a session without Remote Control has no link")
+	}
+	if d, _ := h.svc.Details(rc); d.RemoteURL != "https://claude.ai/code/session_01Abc" {
+		t.Fatalf("details url = %q", d.RemoteURL)
+	}
+}

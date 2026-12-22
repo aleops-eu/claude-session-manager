@@ -22,7 +22,8 @@ func execClaude(dir string, args, env []string) error {
 }
 
 func (a *app) openCmd() *cobra.Command {
-	return &cobra.Command{
+	var remote bool
+	cmd := &cobra.Command{
 		Use:   "open <uid>",
 		Short: "Resume a session with claude in its project folder",
 		Args:  cobra.ExactArgs(1),
@@ -45,7 +46,11 @@ func (a *app) openCmd() *cobra.Command {
 			if a.cfg.Explicit {
 				env = []string{"CLAUDE_CONFIG_DIR=" + a.cfg.ConfigDir}
 			}
-			err = a.runClaude(s.Root, []string{"--resume", s.ID}, env)
+			claudeArgs := []string{"--resume", s.ID}
+			if remote {
+				claudeArgs = append(claudeArgs, "--remote-control")
+			}
+			err = a.runClaude(s.Root, claudeArgs, env)
 			var ee *exec.ExitError
 			if errors.As(err, &ee) {
 				return &exitErr{code: ee.ExitCode()}
@@ -53,4 +58,6 @@ func (a *app) openCmd() *cobra.Command {
 			return err
 		},
 	}
+	cmd.Flags().BoolVar(&remote, "remote-control", false, "turn on Remote Control, to continue from claude.ai or the Claude app")
+	return cmd
 }

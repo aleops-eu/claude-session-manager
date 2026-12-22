@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ type Service struct {
 	run      func(launch.Command) error
 	goos     string
 	lookPath func(string) (string, error)
+	openURL  func(string) // set by the GUI; nil in tests that do not need it
 	// sizeOf measures a project folder; partial means the walk was cut short.
 	sizeOf func(root string) (size int64, partial bool)
 	// moveBackup disposes of a backup folder (the OS Trash; faked in tests).
@@ -121,6 +123,7 @@ func (s *Service) Details(id string) (Details, error) {
 	return Details{
 		Row: toRow(ss), Cwds: nonNil(ss.Meta.Cwds), Models: nonNil(ss.Meta.Models),
 		GitBranch: ss.Meta.GitBranch, Version: ss.Meta.Version, ProjectDir: ss.ProjectDir,
+		RemoteURL: ss.Meta.RemoteURL,
 	}, nil
 }
 
@@ -295,6 +298,18 @@ func (s *Service) rootOf(key string) (session.Session, error) {
 
 // Open resumes the session in a terminal at its project folder.
 func (s *Service) Open(id string) error {
+	return s.open(id, launch.TerminalCommand)
+}
+
+// OpenRemote resumes the session with Remote Control turned on, so it can be
+// continued from claude.ai or the Claude app.
+func (s *Service) OpenRemote(id string) error {
+	return s.open(id, launch.TerminalCommandRemote)
+}
+
+type terminalFunc func(goos, dir, sessionID, template, configDir string, lookPath func(string) (string, error)) (launch.Command, error)
+
+func (s *Service) open(id string, build terminalFunc) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ss, err := s.rootOf(id)
@@ -309,11 +324,39 @@ func (s *Service) Open(id string) error {
 	if s.cfg.Explicit {
 		cfgDir = s.cfg.ConfigDir
 	}
-	c, err := launch.TerminalCommand(s.goos, ss.Root, ss.ID, tmpl, cfgDir, s.lookPath)
+	c, err := build(s.goos, ss.Root, ss.ID, tmpl, cfgDir, s.lookPath)
 	if err != nil {
 		return err
 	}
 	return s.run(c)
+}
+
+// SetURLOpener sets how s opens links in the browser. It is a function, not a
+// method, so the GUI does not expose it to the frontend.
+func SetURLOpener(s *Service, open func(string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.openURL = open
+}
+
+// OpenRemoteLink opens the session's Remote Control page on claude.ai, as
+// recorded in its transcript. The URL never comes from the caller.
+func (s *Service) OpenRemoteLink(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ss, err := s.findLocked(id)
+	if err != nil {
+		return err
+	}
+	u := ss.Meta.RemoteURL
+	if !strings.HasPrefix(u, "https://claude.ai/") {
+		return errors.New("this session has no Remote Control link")
+	}
+	if s.openURL == nil {
+		return errors.New("cannot open links here")
+	}
+	s.openURL(u)
+	return nil
 }
 
 // Reveal shows the session's project folder in the file manager.

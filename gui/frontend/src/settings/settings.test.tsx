@@ -394,4 +394,13 @@ describe('AppTab backup days edge cases', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'App' }));
     expect(await screen.findByText('0 backups, 0 B')).toBeTruthy();
   });
+
+  it('turns Remote Control for all sessions on in user settings only', async () => {
+    vi.mocked(api.SetClaudeSetting).mockResolvedValue(undefined);
+    render(<ClaudeTab />);
+    const box = (await screen.findByLabelText('remoteControlAtStartup')) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(api.SetClaudeSetting).toHaveBeenCalledWith('user', '', 'remoteControlAtStartup', 'true'));
+  });
 });

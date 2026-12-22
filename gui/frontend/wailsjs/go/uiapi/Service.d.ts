@@ -23,6 +23,10 @@ export function List():Promise<uiapi.ListResult>;
 
 export function Open(arg1:string):Promise<void>;
 
+export function OpenRemote(arg1:string):Promise<void>;
+
+export function OpenRemoteLink(arg1:string):Promise<void>;
+
 export function PlanDelete(arg1:Array<string>):Promise<uiapi.PlanDTO>;
 
 export function PlanDeleteWithData(arg1:Array<string>):Promise<Array<uiapi.PlanDTO>>;

@@ -42,6 +42,11 @@ func (a *app) showCmd() *cobra.Command {
 			a.printf("Messages:  %d\n", s.Meta.Messages)
 			a.printf("Size:      %s\n", humanSize(s.Size))
 			a.printf("File:      %s\n", s.File)
+			if s.Meta.RemoteURL != "" {
+				a.printf("Remote:    %s\n", s.Meta.RemoteURL)
+			} else if s.Meta.RemoteSession != "" {
+				a.printf("Remote:    %s\n", s.Meta.RemoteSession)
+			}
 			if s.Meta.FirstPrompt != "" {
 				a.printf("Prompt:    %s\n", oneLine(s.Meta.FirstPrompt, 200))
 			}

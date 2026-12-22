@@ -245,3 +245,35 @@ func TestRewriteCwdPrefix_Windows(t *testing.T) {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestReadMeta_RemoteControl(t *testing.T) {
+	p := writeLines(t, `{"type":"user","sessionId":"s","message":{"role":"user","content":"hi"}}
+{"type":"bridge-session","sessionId":"s","bridgeSessionId":"cse_016bQeAbc","lastSequenceNum":0}
+{"type":"system","subtype":"bridge_status","sessionId":"s","url":"https://claude.ai/code/session_016bQeAbc","content":"/remote-control is active"}
+{"type":"bridge-session","sessionId":"s","bridgeSessionId":"cse_016bQeAbc","lastSequenceNum":12}
+`)
+	m, err := ReadMeta(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.RemoteSession != "cse_016bQeAbc" || m.RemoteURL != "https://claude.ai/code/session_016bQeAbc" {
+		t.Errorf("remote = %q %q", m.RemoteSession, m.RemoteURL)
+	}
+
+	p = writeLines(t, `{"type":"bridge-session","sessionId":"s","bridgeSessionId":"cse_X9"}
+`)
+	if m, _ := ReadMeta(p); m.RemoteURL != "https://claude.ai/code/session_X9" {
+		t.Errorf("derived url = %q", m.RemoteURL)
+	}
+	p = writeLines(t, `{"type":"bridge-session","sessionId":"s","bridgeSessionId":"cse_../evil"}
+{"type":"system","subtype":"bridge_status","sessionId":"s","url":"https://evil.example/x"}
+`)
+	if m, _ := ReadMeta(p); m.RemoteURL != "" || m.RemoteSession == "" {
+		t.Errorf("untrusted url accepted: %q %q", m.RemoteSession, m.RemoteURL)
+	}
+	p = writeLines(t, `{"type":"user","sessionId":"s","message":{"role":"user","content":"hi"}}
+`)
+	if m, _ := ReadMeta(p); m.RemoteSession != "" || m.RemoteURL != "" {
+		t.Errorf("no remote control expected: %+v", m)
+	}
+}

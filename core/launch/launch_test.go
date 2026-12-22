@@ -358,3 +358,35 @@ func TestTerminalCommand_TemplateCarriesConfigDir(t *testing.T) {
 		}
 	})
 }
+
+func TestTerminalCommandRemote_AddsFlagEverywhere(t *testing.T) {
+	const want = "--remote-control"
+	has := func(c Command) bool {
+		return strings.Contains(strings.Join(append([]string{c.Name}, c.Args...), " "), want)
+	}
+	cases := []struct {
+		goos, tmpl string
+		look       func(string) (string, error)
+	}{
+		{"darwin", "", nil},
+		{"windows", "", found("wt.exe")},
+		{"windows", "", found()},
+		{"linux", "", found("xterm")},
+		{"linux", "alacritty", found()},
+		{"linux", "kitty {cmd}", nil},
+	}
+	for _, tc := range cases {
+		c, err := TerminalCommandRemote(tc.goos, "/p", sid, tc.tmpl, "", tc.look)
+		if err != nil || !has(c) {
+			t.Errorf("%s %q: %+v %v", tc.goos, tc.tmpl, c, err)
+		}
+		plain, _ := TerminalCommand(tc.goos, "/p", sid, tc.tmpl, "", tc.look)
+		if has(plain) {
+			t.Errorf("%s %q: plain open carries the flag", tc.goos, tc.tmpl)
+		}
+	}
+	c, _ := TerminalCommandRemote("linux", "/p", sid, "kitty {cmd}", "/c", nil)
+	if !has(c) || !strings.Contains(strings.Join(c.Args, " "), "CLAUDE_CONFIG_DIR=/c") {
+		t.Errorf("config dir template: %+v", c)
+	}
+}

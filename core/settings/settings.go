@@ -31,6 +31,10 @@ const (
 	KeyCleanupPeriodDays        = "cleanupPeriodDays"
 	KeyDesktopCleanupPeriodDays = "desktopSessionCleanupPeriodDays"
 	KeyFileCheckpointing        = "fileCheckpointingEnabled"
+	// KeyRemoteControlAtStartup is "Enable Remote Control for all sessions".
+	// Claude Code ignores true in project settings, so only user scope is
+	// written.
+	KeyRemoteControlAtStartup = "remoteControlAtStartup"
 )
 
 // File returns the settings.json path for the scope.
@@ -74,10 +78,13 @@ func validate(key string, value any, scope Scope) (json.RawMessage, error) {
 			return nil, err
 		}
 		return json.RawMessage(strconv.Itoa(n)), nil
-	case KeyFileCheckpointing:
+	case KeyFileCheckpointing, KeyRemoteControlAtStartup:
+		if key == KeyRemoteControlAtStartup && scope != ScopeUser {
+			return nil, errors.New("remoteControlAtStartup can only be set in user settings")
+		}
 		b, ok := value.(bool)
 		if !ok {
-			return nil, errors.New("fileCheckpointingEnabled must be true or false")
+			return nil, fmt.Errorf("%s must be true or false", key)
 		}
 		return json.RawMessage(strconv.FormatBool(b)), nil
 	}
@@ -96,12 +103,11 @@ func ParseValue(key, s string) (any, error) {
 			return nil, err
 		}
 		return n, nil
-	case KeyFileCheckpointing:
-		b, err := strconv.ParseBool(s)
-		if err != nil || (s != "true" && s != "false") {
-			return nil, errors.New("fileCheckpointingEnabled must be true or false")
+	case KeyFileCheckpointing, KeyRemoteControlAtStartup:
+		if s != "true" && s != "false" {
+			return nil, fmt.Errorf("%s must be true or false", key)
 		}
-		return b, nil
+		return s == "true", nil
 	}
 	return nil, fmt.Errorf("unknown setting %q", key)
 }

@@ -84,6 +84,7 @@ export default function ClaudeTab() {
   const [cleanup, setCleanup] = useState('');
   const [desktop, setDesktop] = useState('');
   const [ckptError, setCkptError] = useState('');
+  const [rcError, setRcError] = useState('');
   const [preview, setPreview] = useState<api.uiapi.CleanupPreviewDTO | null>(null);
   const seq = useRef(0);
 
@@ -222,6 +223,20 @@ export default function ClaudeTab() {
             <div className="sub">{t('settings.checkpoint.hint')}</div>
             {ckptError && <div className="err" role="alert">{ckptError}</div>}
           </div>
+          {scope === 'user' && (
+            <div className="field">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={s.remoteControlAtStartup ?? false}
+                  onChange={async (e) => setRcError(await set('remoteControlAtStartup', String(e.target.checked)))}
+                />{' '}
+                remoteControlAtStartup
+              </label>
+              <div className="sub">{t('settings.remoteControl.hint')}</div>
+              {rcError && <div className="err" role="alert">{rcError}</div>}
+            </div>
+          )}
           <div className="sub mono" title={s.path}>
             {s.path}
           </div>

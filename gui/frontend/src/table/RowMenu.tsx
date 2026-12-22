@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Platform, Row } from './model';
 import { useT } from '../i18n';
 
-export type RowAction = 'open' | 'rename' | 'move' | 'reveal' | 'delete' | 'deleteData';
+export type RowAction = 'open' | 'openRemote' | 'remoteLink' | 'rename' | 'move' | 'reveal' | 'delete' | 'deleteData';
 
 interface Item {
   action: RowAction;
@@ -17,14 +17,17 @@ export function menuItems(row: Row, platform: Platform, t: ReturnType<typeof use
   const noRoot = row.rootMissing ? t('menu.rootMissing') : !row.root ? t('menu.rootUnknown') : undefined;
   const reveal =
     platform === 'mac' ? t('menu.revealMac') : platform === 'windows' ? t('menu.revealWin') : t('menu.revealOther');
-  return [
+  const items: Item[] = [
     { action: 'open', label: t('menu.open'), disabled: !!(unrec || noRoot), hint: unrec ?? noRoot },
+    { action: 'openRemote', label: t('menu.openRemote'), disabled: !!(unrec || noRoot || row.running), hint: unrec ?? noRoot ?? (row.running ? t('menu.runningRemote') : undefined) },
     { action: 'rename', label: t('menu.rename'), disabled: !!unrec, hint: unrec },
     { action: 'move', label: t('menu.move'), disabled: !!unrec, hint: unrec },
     { action: 'reveal', label: reveal, disabled: !!noRoot, hint: noRoot },
     { action: 'delete', label: t('menu.delete'), danger: true, disabled: !!unrec, hint: unrec },
     { action: 'deleteData', label: t('menu.deleteData'), danger: true, disabled: !!unrec, hint: unrec },
   ];
+  if (row.remoteControl) items.splice(2, 0, { action: 'remoteLink', label: t('menu.remoteLink'), disabled: false });
+  return items;
 }
 
 interface Props {

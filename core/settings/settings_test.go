@@ -161,3 +161,22 @@ func TestSet_DanglingSymlink(t *testing.T) {
 		t.Fatal("dangling symlink: want error, got success")
 	}
 }
+
+func TestRemoteControlAtStartup(t *testing.T) {
+	p := write(t, `{"cleanupPeriodDays":30}`)
+	if err := Set(p, KeyRemoteControlAtStartup, true, ScopeUser); err != nil {
+		t.Fatal(err)
+	}
+	if v, set, err := Get(p, KeyRemoteControlAtStartup); err != nil || !set || v != true {
+		t.Fatalf("get = %v %v %v", v, set, err)
+	}
+	if err := Set(p, KeyRemoteControlAtStartup, true, ScopeProject); err == nil {
+		t.Error("project scope must be refused")
+	}
+	if _, err := ParseValue(KeyRemoteControlAtStartup, "yes"); err == nil {
+		t.Error("non-boolean accepted")
+	}
+	if v, err := ParseValue(KeyRemoteControlAtStartup, "false"); err != nil || v != false {
+		t.Errorf("parse false = %v %v", v, err)
+	}
+}

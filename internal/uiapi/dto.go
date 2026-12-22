@@ -28,6 +28,9 @@ type Row struct {
 	Recognized  bool   `json:"recognized"`
 	Size        int64  `json:"size"`
 	Messages    int    `json:"messages"`
+	// RemoteControl is true when Claude Code recorded a Remote Control
+	// session for this conversation.
+	RemoteControl bool `json:"remoteControl"`
 }
 
 // ListResult is the whole session list with totals.
@@ -52,6 +55,7 @@ type Details struct {
 	GitBranch  string   `json:"gitBranch"`
 	Version    string   `json:"version"`
 	ProjectDir string   `json:"projectDir"`
+	RemoteURL  string   `json:"remoteUrl"`
 }
 
 // AffectedDTO is a session an operation touches.
@@ -104,6 +108,7 @@ func toRow(s session.Session) Row {
 		Root: s.Root, Model: s.Meta.LastModel,
 		Git: s.HasGit, RootMissing: s.RootMissing, Running: s.Running,
 		Recognized: s.Meta.Recognized, Size: s.Size, Messages: s.Meta.Messages,
+		RemoteControl: s.Meta.RemoteSession != "",
 	}
 	if !s.Meta.Created.IsZero() {
 		r.Created = s.Meta.Created.Format(time.RFC3339)

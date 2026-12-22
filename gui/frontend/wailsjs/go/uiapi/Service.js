@@ -42,6 +42,14 @@ export function Open(arg1) {
   return window['go']['uiapi']['Service']['Open'](arg1);
 }
 
+export function OpenRemote(arg1) {
+  return window['go']['uiapi']['Service']['OpenRemote'](arg1);
+}
+
+export function OpenRemoteLink(arg1) {
+  return window['go']['uiapi']['Service']['OpenRemoteLink'](arg1);
+}
+
 export function PlanDelete(arg1) {
   return window['go']['uiapi']['Service']['PlanDelete'](arg1);
 }

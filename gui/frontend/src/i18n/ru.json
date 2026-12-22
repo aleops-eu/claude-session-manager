@@ -191,5 +191,11 @@
   "update.current": "Текущая версия: {version}",
   "update.auto": "Проверять обновления автоматически",
   "update.checkNow": "Проверить сейчас",
-  "update.upToDate": "У вас последняя версия"
+  "update.upToDate": "У вас последняя версия",
+  "menu.openRemote": "Открыть с Remote Control",
+  "menu.remoteLink": "Открыть на claude.ai",
+  "menu.runningRemote": "Сессия уже запущена: включите Remote Control в ней командой /remote-control",
+  "table.remoteControl": "В этой сессии включали Remote Control · открыть на claude.ai",
+  "settings.remoteControl.hint": "Включать Remote Control во всех сессиях, чтобы их можно было продолжить на claude.ai или в приложении Claude. Действует на сессии, запущенные после изменения. По умолчанию выключено.",
+  "update.latestVersion": "У вас последняя версия ({version})"
 }

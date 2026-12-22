@@ -62,4 +62,28 @@ describe('App', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('handles the csm menu: Settings and Check for Updates', async () => {
+    const handlers: Record<string, () => void> = {};
+    vi.mocked(api.onMenu).mockImplementation((name, cb) => {
+      handlers[name] = cb;
+      return () => {};
+    });
+    vi.mocked(api.List).mockResolvedValue(list());
+    vi.mocked(api.Check).mockReset().mockResolvedValue({ current: '0.4.0', available: false } as never);
+    await act(async () => {
+      render(<App />);
+    });
+    await screen.findByRole('table');
+    await act(async () => handlers['menu:check-updates']());
+    expect(await screen.findByText('You have the latest version (0.4.0)')).toBeInTheDocument();
+    expect(api.Check).toHaveBeenLastCalledWith(true);
+
+    vi.mocked(api.Check).mockResolvedValue({ current: '0.4.0', latest: '0.5.0', available: true, skipped: true } as never);
+    await act(async () => handlers['menu:check-updates']());
+    expect(await screen.findByText('Version 0.5.0 is available')).toBeInTheDocument();
+
+    await act(async () => handlers['menu:settings']());
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
 });
