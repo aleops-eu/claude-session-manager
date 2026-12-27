@@ -1,15 +1,37 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/alexleyn/csm/core/backup"
+	"github.com/alexleyn/csm/core/ops"
 	"github.com/alexleyn/csm/core/paths"
 )
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func jsonString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
 
 func (e *env) newFolder(t *testing.T) string {
 	t.Helper()
@@ -52,7 +74,9 @@ func (e *env) assertAt(t *testing.T, id, root string) {
 func TestMvSession_DryRun(t *testing.T) {
 	e := newEnv(t)
 	dest := e.newFolder(t)
-	before := e.sessionFile(e.b)
+	e.f.WriteHistory(`{"display":"hi","project":` + jsonString(t, e.rootB) + `,"sessionId":"` + e.b + `"}`)
+	file, history := e.sessionFile(e.b), e.f.Config().HistoryFile()
+	before := map[string][]byte{file: readFile(t, file), history: readFile(t, history)}
 	out, errb, code := e.run("mv-session", e.b, dest, "--dry-run")
 	if code != 0 {
 		t.Fatalf("code %d out %q err %q", code, out, errb)
@@ -62,8 +86,13 @@ func TestMvSession_DryRun(t *testing.T) {
 			t.Errorf("plan lacks %q: %q", want, out)
 		}
 	}
-	if e.sessionFile(e.b) != before {
-		t.Error("moved on dry-run")
+	for path, want := range before {
+		if !bytes.Equal(readFile(t, path), want) {
+			t.Errorf("%s changed on dry-run", path)
+		}
+	}
+	if ms, err := backup.List(e.toolDir(t)); err != nil || len(ms) != 0 {
+		t.Errorf("backups after dry-run: %v %v", ms, err)
 	}
 }
 
@@ -142,4 +171,18 @@ func TestMvSession_Declined(t *testing.T) {
 		t.Fatalf("code %d out %q", code, out)
 	}
 	e.assertAt(t, e.b, e.rootB)
+}
+
+func TestApplyError_MoveSessionRollbackNoRestoreHint(t *testing.T) {
+	a := &app{toolDir: "/tool"}
+	rb := &ops.RollbackError{Cause: errors.New("boom"), Left: []string{"x in y"}, BackupID: "bk1"}
+	err := a.applyError(rb, &backup.Manifest{ID: "bk1", Op: "move-session"}, "move-session")
+	var ee *exitErr
+	if !errors.As(err, &ee) || ee.code != exitError {
+		t.Fatalf("%v", err)
+	}
+	want := "Original Claude files are in " + filepath.Join("/tool", "backups", "bk1", "files") + "; see manifest.json there."
+	if strings.Contains(ee.msg, "csm restore") || !strings.Contains(ee.msg, want) {
+		t.Errorf("msg %q", ee.msg)
+	}
 }

@@ -411,7 +411,7 @@ func (a *app) runPlans(plans []ops.Plan, o mutOpts, ids []string, apply func(ops
 
 // applyError maps an apply failure to an exit code and message. Whenever a
 // backup was made it is named: with a restore hint, except after a failed
-// move rollback, whose backup only holds the original Claude files.
+// move or move-session rollback, whose backup only holds the original Claude files.
 func (a *app) applyError(err error, m *backup.Manifest, op string) error {
 	id := ""
 	if m != nil {
@@ -428,7 +428,7 @@ func (a *app) applyError(err error, m *backup.Manifest, op string) error {
 	hint := ""
 	switch {
 	case id == "":
-	case isRB && (op == "move" || op == "restore-move"):
+	case isRB && (op == "move" || op == "restore-move" || op == "move-session"):
 		hint = fmt.Sprintf("\nOriginal Claude files are in %s; see manifest.json there.",
 			filepath.Join(a.toolDir, "backups", id, "files"))
 	default:
