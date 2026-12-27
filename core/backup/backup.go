@@ -29,17 +29,41 @@ type MoveInfo struct {
 	SessionIDs []string `json:"sessionIds"`
 }
 
+// MoveSessionInfo describes a move-session: the sessions re-homed to Dest.
+type MoveSessionInfo struct {
+	Dest     string         `json:"dest"`
+	Sessions []MovedSession `json:"sessions"`
+}
+
+// MovedSession is one re-homed session and the Claude files that moved.
+type MovedSession struct {
+	ID      string      `json:"id"`
+	OldRoot string      `json:"oldRoot"`
+	Files   []MovedFile `json:"files"`
+}
+
+// MovedFile is a transcript or sibling dir moved From → To. Size and ModTime
+// are those of the transcript after the move (zero for dirs).
+type MovedFile struct {
+	From    string    `json:"from"`
+	To      string    `json:"to"`
+	IsDir   bool      `json:"isDir"`
+	Size    int64     `json:"size,omitempty"`
+	ModTime time.Time `json:"modTime,omitempty"`
+}
+
 type Manifest struct {
-	ID           string     `json:"id"`
-	Op           string     `json:"op"` // delete | delete-data | move | rename
-	Created      time.Time  `json:"created"`
-	ConfigDir    string     `json:"configDir,omitempty"` // Claude folder the backup was taken from
-	Entries      []Entry    `json:"entries"`
-	HistoryLines []byte     `json:"historyLines,omitempty"`
-	Move         *MoveInfo  `json:"move,omitempty"`
-	TrashedRoot  string     `json:"trashedRoot,omitempty"`
-	Warnings     []string   `json:"warnings,omitempty"` // non-fatal issues of a completed operation
-	RestoredAt   *time.Time `json:"restoredAt,omitempty"`
+	ID           string           `json:"id"`
+	Op           string           `json:"op"` // delete | delete-data | move | move-session | rename
+	Created      time.Time        `json:"created"`
+	ConfigDir    string           `json:"configDir,omitempty"` // Claude folder the backup was taken from
+	Entries      []Entry          `json:"entries"`
+	HistoryLines []byte           `json:"historyLines,omitempty"`
+	Move         *MoveInfo        `json:"move,omitempty"`
+	MoveSession  *MoveSessionInfo `json:"moveSession,omitempty"`
+	TrashedRoot  string           `json:"trashedRoot,omitempty"`
+	Warnings     []string         `json:"warnings,omitempty"` // non-fatal issues of a completed operation
+	RestoredAt   *time.Time       `json:"restoredAt,omitempty"`
 }
 
 const manifestName = "manifest.json"

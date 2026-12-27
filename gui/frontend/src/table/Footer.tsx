@@ -8,9 +8,10 @@ interface Props {
   onDelete: () => void;
   onDeleteData: () => void;
   onMove: () => void;
+  onMoveSession: () => void;
 }
 
-export default function Footer({ count, bytes, selected, onDelete, onDeleteData, onMove }: Props) {
+export default function Footer({ count, bytes, selected, onDelete, onDeleteData, onMove, onMoveSession }: Props) {
   const t = useT();
   return (
     <div className="foot">
@@ -26,6 +27,9 @@ export default function Footer({ count, bytes, selected, onDelete, onDeleteData,
             </button>
             <button className="link" onClick={onMove}>
               {t('bulk.move')}
+            </button>
+            <button className="link" onClick={onMoveSession}>
+              {t('bulk.moveSession')}
             </button>
           </>
         )}

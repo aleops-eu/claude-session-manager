@@ -275,3 +275,16 @@ func TestGuardedRewrite_RenameGivesUp(t *testing.T) {
 		t.Fatal("file changed")
 	}
 }
+
+func TestRewriteHistoryProjectExact(t *testing.T) {
+	p := write(t, histLines, 0o644)
+	if err := RewriteHistoryProjectExact(p, map[string]bool{"A": true}, "/p/acme", "/q/x"); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter([]byte(histLines), []byte("\n"))
+	want := `{"display":"one","pastedContents":{},"timestamp":1,"project":"/q/x","sessionId":"A"}` + "\n" +
+		string(lines[1]) + string(lines[2]) + string(lines[3]) + string(lines[4])
+	if got := read(t, p); got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}

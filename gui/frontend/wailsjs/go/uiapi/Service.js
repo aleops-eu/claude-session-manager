@@ -66,6 +66,10 @@ export function PlanMoveInto(arg1, arg2) {
   return window['go']['uiapi']['Service']['PlanMoveInto'](arg1, arg2);
 }
 
+export function PlanMoveSession(arg1, arg2) {
+  return window['go']['uiapi']['Service']['PlanMoveSession'](arg1, arg2);
+}
+
 export function PlanRename(arg1, arg2) {
   return window['go']['uiapi']['Service']['PlanRename'](arg1, arg2);
 }

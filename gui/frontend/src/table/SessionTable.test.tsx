@@ -161,8 +161,26 @@ describe('SessionTable', () => {
     const changed = { ...result, rows: rows.map((r) => (r.id === 'a1' ? { ...r, recognized: false } : r)) } as unknown as api.uiapi.ListResult;
     rerender(<SessionTable result={changed} {...props} />);
     expect(screen.getByText('1 selected')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Move to folder…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move project folders to…' }));
     expect(onAction).toHaveBeenCalledWith({ kind: 'move', ids: ['b2'], bulk: true });
+  });
+
+  it('row menu offers Move project folder… and Move session…', () => {
+    const onAction = vi.fn();
+    setup(onAction);
+    fireEvent.click(within(screen.getAllByRole('row')[1]).getByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Move project folder…' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move session…' }));
+    expect(onAction).toHaveBeenCalledWith({ kind: 'moveSession', ids: ['a1'] });
+  });
+
+  it('bulk Move sessions… passes every selected id', () => {
+    const onAction = vi.fn();
+    setup(onAction);
+    fireEvent.click(screen.getByLabelText('Select Alpha'));
+    fireEvent.click(screen.getByLabelText('Select Zulu'));
+    fireEvent.click(screen.getByRole('button', { name: 'Move sessions…' }));
+    expect(onAction).toHaveBeenCalledWith({ kind: 'moveSession', ids: ['a1', 'b2'], bulk: true });
   });
 
   it('uses the singular footer for one session', () => {

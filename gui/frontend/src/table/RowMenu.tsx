@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Platform, Row } from './model';
 import { useT } from '../i18n';
 
-export type RowAction = 'open' | 'openRemote' | 'remoteLink' | 'rename' | 'move' | 'reveal' | 'delete' | 'deleteData';
+export type RowAction = 'open' | 'openRemote' | 'remoteLink' | 'rename' | 'move' | 'moveSession' | 'reveal' | 'delete' | 'deleteData';
 
 interface Item {
   action: RowAction;
@@ -22,6 +22,7 @@ export function menuItems(row: Row, platform: Platform, t: ReturnType<typeof use
     { action: 'openRemote', label: t('menu.openRemote'), disabled: !!(unrec || noRoot || row.running), hint: unrec ?? noRoot ?? (row.running ? t('menu.runningRemote') : undefined) },
     { action: 'rename', label: t('menu.rename'), disabled: !!unrec, hint: unrec },
     { action: 'move', label: t('menu.move'), disabled: !!unrec, hint: unrec },
+    { action: 'moveSession', label: t('menu.moveSession'), disabled: !!unrec, hint: unrec },
     { action: 'reveal', label: reveal, disabled: !!noRoot, hint: noRoot },
     { action: 'delete', label: t('menu.delete'), danger: true, disabled: !!unrec, hint: unrec },
     { action: 'deleteData', label: t('menu.deleteData'), danger: true, disabled: !!unrec, hint: unrec },

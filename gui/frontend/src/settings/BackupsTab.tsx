@@ -41,7 +41,7 @@ export default function BackupsTab({ home, onRefresh, onDone }: Props) {
   const isForeign = (b: api.uiapi.BackupDTO) => !!b.foreign;
   const folderLabel = (b: api.uiapi.BackupDTO) => (b.profileName ? t('profiles.otherProfile', { name: b.profileName }) : b.configDir);
 
-  const opLabel = (op: string) => (['delete', 'delete-data', 'move', 'rename'].includes(op) ? t(`backups.op.${op}`) : op);
+  const opLabel = (op: string) => (['delete', 'delete-data', 'move', 'move-session', 'rename'].includes(op) ? t(`backups.op.${op}`) : op);
 
   const restore = (id: string) =>
     api.PlanRestore(id).then(

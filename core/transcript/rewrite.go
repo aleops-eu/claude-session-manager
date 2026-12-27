@@ -91,6 +91,30 @@ func encStr(s string) json.RawMessage {
 // RewriteCwdPrefix replaces the leading oldRoot of each line's cwd with
 // newRoot. Only changed lines are re-encoded; all other bytes are preserved.
 func RewriteCwdPrefix(path, oldRoot, newRoot string) (int, error) {
+	return rewriteCwd(path, func(cwd string) (string, bool) {
+		return paths.SwapPrefix(cwd, oldRoot, newRoot)
+	})
+}
+
+// RewriteCwdExact sets cwd to newRoot on lines whose cwd is the same path as
+// oldRoot (paths.SamePathKey); cwds of subfolders and other folders stay.
+// Only changed lines are re-encoded; all other bytes are preserved.
+func RewriteCwdExact(path, oldRoot, newRoot string) (int, error) {
+	key := paths.SamePathKey(oldRoot)
+	same := map[string]bool{}
+	return rewriteCwd(path, func(cwd string) (string, bool) {
+		hit, ok := same[cwd]
+		if !ok {
+			hit = paths.SamePathKey(cwd) == key
+			same[cwd] = hit
+		}
+		return newRoot, hit
+	})
+}
+
+// rewriteCwd replaces each line's cwd with swap(cwd) where swap reports a
+// change, writing the file only when some line changes.
+func rewriteCwd(path string, swap func(cwd string) (string, bool)) (int, error) {
 	changed := 0
 	// First pass: decide whether anything changes, to avoid touching the file.
 	rewrite := func(raw []byte) ([]byte, bool) {
@@ -110,7 +134,7 @@ func RewriteCwdPrefix(path, oldRoot, newRoot string) (int, error) {
 		if json.Unmarshal(v, &cwd) != nil {
 			return raw, false
 		}
-		nc, ok := paths.SwapPrefix(cwd, oldRoot, newRoot)
+		nc, ok := swap(cwd)
 		if !ok {
 			return raw, false
 		}

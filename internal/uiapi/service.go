@@ -240,6 +240,18 @@ func (s *Service) PlanMoveInto(ids []string, parent string) ([]PlanDTO, error) {
 	return out, nil
 }
 
+// PlanMoveSession plans re-homing the selected sessions to the existing
+// folder dest without moving any project files.
+func (s *Service) PlanMoveSession(ids []string, dest string) (PlanDTO, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := ops.PlanMoveSession(s.env(), ids, dest)
+	if err != nil {
+		return PlanDTO{}, err
+	}
+	return toPlanDTO(s.plans.put(p), p), nil
+}
+
 // Apply runs a stored plan once; the plan is dropped before it executes.
 func (s *Service) Apply(r ApplyRequest) ApplyResult {
 	s.mu.Lock()
@@ -265,7 +277,9 @@ func (s *Service) Apply(r ApplyRequest) ApplyResult {
 		m, err = ops.ApplyDeleteWithData(env, p, consent)
 	case "move":
 		m, err = ops.ApplyMove(env, p, consent)
-	case "restore-delete", "restore-delete-data", "restore-move":
+	case "move-session":
+		m, err = ops.ApplyMoveSession(env, p)
+	case "restore-delete", "restore-delete-data", "restore-move", "restore-move-session":
 		err = ops.ApplyRestore(env, p, consent)
 	default:
 		err = fmt.Errorf("unsupported operation %q", p.Op)

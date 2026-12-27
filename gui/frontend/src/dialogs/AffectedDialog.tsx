@@ -190,9 +190,11 @@ export default function AffectedDialog({
         <>
           <div className="sub">{t('move.from')}</div>
           <div className="mono">{rootShort}</div>
-          <div className="sub" style={{ marginTop: 6 }}>
-            {t('move.to')}
-          </div>
+          {(editablePath || plan?.newRoot) && (
+            <div className="sub" style={{ marginTop: 6 }}>
+              {t('move.to')}
+            </div>
+          )}
           {editablePath ? (
             <div className="pathrow">
               <input className="p" aria-label={t('move.to')} value={path} onChange={(e) => setPath(e.target.value)} />
@@ -201,7 +203,8 @@ export default function AffectedDialog({
               </button>
             </div>
           ) : (
-            <div className="mono">{shortPath(plan?.newRoot ?? '', home)}</div>
+            // A restored move-session has one destination per session (in the list).
+            plan?.newRoot && <div className="mono">{shortPath(plan.newRoot, home)}</div>
           )}
         </>
       ) : (

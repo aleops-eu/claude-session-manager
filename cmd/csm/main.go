@@ -154,7 +154,7 @@ func (a *app) rootCmd() *cobra.Command {
 	}
 	root.PersistentFlags().BoolVarP(&a.yes, "yes", "y", false, "skip the confirmation prompt (never implies --yes-all-sessions)")
 	root.PersistentFlags().StringVar(&a.profile, "profile", "", "use the named profile for this run (default: the default folder)")
-	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd(), a.updateCmd())
+	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.mvSessionCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd(), a.updateCmd())
 	return root
 }
 
@@ -250,6 +250,10 @@ func (a *app) printPlan(p ops.Plan) {
 		}
 		line := fmt.Sprintf("   %s %s  %s", mark, short(x.Session.ID), sessionLabel(x.Session))
 		if x.NewRoot != "" && x.NewRoot != x.Session.Root {
+			// Without a common folder above, each line names its own.
+			if p.Root == "" {
+				line += "  " + tildePath(x.Session.Root)
+			}
 			line += "  -> " + tildePath(x.NewRoot)
 		}
 		a.printf("%s\n", line)
@@ -407,7 +411,7 @@ func (a *app) runPlans(plans []ops.Plan, o mutOpts, ids []string, apply func(ops
 
 // applyError maps an apply failure to an exit code and message. Whenever a
 // backup was made it is named: with a restore hint, except after a failed
-// move rollback, whose backup only holds the original Claude files.
+// move or move-session rollback, whose backup only holds the original Claude files.
 func (a *app) applyError(err error, m *backup.Manifest, op string) error {
 	id := ""
 	if m != nil {
@@ -424,7 +428,7 @@ func (a *app) applyError(err error, m *backup.Manifest, op string) error {
 	hint := ""
 	switch {
 	case id == "":
-	case isRB && (op == "move" || op == "restore-move"):
+	case isRB && (op == "move" || op == "restore-move" || op == "move-session"):
 		hint = fmt.Sprintf("\nOriginal Claude files are in %s; see manifest.json there.",
 			filepath.Join(a.toolDir, "backups", id, "files"))
 	default:
