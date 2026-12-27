@@ -752,7 +752,11 @@ func removeEmptyDirs(dir string) {
 
 // restoreFile puts the backed-up bytes, mode and mtime back at orig atomically.
 func (tx *moveTx) restoreFile(orig string) error {
-	src := tx.stored[orig]
+	return restoreFileAt(tx.stored[orig], orig)
+}
+
+// restoreFileAt atomically replaces orig with the bytes, mode and mtime of src.
+func restoreFileAt(src, orig string) error {
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return err

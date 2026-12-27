@@ -62,6 +62,10 @@ func PlanRestore(env Env, id string) (Plan, error) {
 		}
 		mp.Op, mp.BackupID = p.Op, id
 		return mp, nil
+	case "move-session":
+		mp := planRestoreMoveSession(env, m)
+		mp.Op, mp.BackupID = p.Op, id
+		return mp, nil
 	case "rename":
 		block("rename cannot be restored; rename again instead")
 	default:
@@ -143,6 +147,8 @@ func ApplyRestore(env Env, p Plan, c Consent) error {
 	switch m.Op {
 	case "move":
 		return applyRestoreMove(env, m, p, c)
+	case "move-session":
+		return applyRestoreMoveSession(env, m)
 	case "delete", "delete-data":
 		return applyRestoreFiles(env, m)
 	}
@@ -203,6 +209,11 @@ func manifestSessionIDs(m *backup.Manifest) map[string]bool {
 	if m.Move != nil {
 		for _, id := range m.Move.SessionIDs {
 			ids[id] = true
+		}
+	}
+	if m.MoveSession != nil {
+		for _, s := range m.MoveSession.Sessions {
+			ids[s.ID] = true
 		}
 	}
 	return ids

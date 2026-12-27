@@ -277,3 +277,40 @@ func TestReadMeta_RemoteControl(t *testing.T) {
 		t.Errorf("no remote control expected: %+v", m)
 	}
 }
+
+func TestRewriteCwdExact(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "acme")
+	sub := filepath.Join(root, "sub")
+	other := filepath.Join(base, "other")
+	newRoot := filepath.Join(base, "dest")
+	q := func(s string) string { return string(encStr(s)) }
+	src := `{"type":"user","cwd":` + q(root) + `,"z":1,"a":"<b>&"}` + "\n" +
+		`{"type":"user","cwd":` + q(sub) + `,"sessionId":"s"}` + "\n" +
+		`{"type":"user","cwd":` + q(other) + `,"k":1 }` + "\n" +
+		`{"type":"summary","note":"nocwd"}` + "\n" +
+		`{"type":"user","cw` + "\n"
+	p := writeLines(t, src)
+	n, err := RewriteCwdExact(p, root, newRoot)
+	if err != nil || n != 1 {
+		t.Fatalf("%v %d", err, n)
+	}
+	lines := strings.SplitAfter(src, "\n")
+	want := `{"type":"user","cwd":` + q(newRoot) + `,"z":1,"a":"<b>&"}` + "\n" + strings.Join(lines[1:], "")
+	if got, _ := os.ReadFile(p); string(got) != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestRewriteCwdExact_NoChangeNoWrite(t *testing.T) {
+	p := writeLines(t, `{"cwd":"/p/acme/sub"}`+"\n")
+	before, _ := os.Stat(p)
+	n, err := RewriteCwdExact(p, "/p/acme", "/q")
+	if err != nil || n != 0 {
+		t.Fatal(err, n)
+	}
+	after, _ := os.Stat(p)
+	if !os.SameFile(before, after) {
+		t.Fatal("file replaced")
+	}
+}

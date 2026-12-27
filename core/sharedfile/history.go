@@ -89,7 +89,38 @@ func RewriteHistoryProject(path string, ids map[string]bool, oldRoot, newRoot st
 	})
 }
 
+// RewriteHistoryProjectExact sets the project field to newRoot on lines of
+// the given sessions whose project is the same path as oldRoot
+// (paths.SamePathKey); subfolders are left alone. Other lines stay
+// byte-identical.
+func RewriteHistoryProjectExact(path string, ids map[string]bool, oldRoot, newRoot string) error {
+	key := paths.SamePathKey(oldRoot)
+	same := map[string]bool{}
+	swap := func(p string) (string, bool) {
+		hit, ok := same[p]
+		if !ok {
+			hit = paths.SamePathKey(p) == key
+			same[p] = hit
+		}
+		return newRoot, hit
+	}
+	return GuardedRewrite(path, func(old []byte) ([]byte, error) {
+		var out []byte
+		for _, raw := range bytes.SplitAfter(old, []byte("\n")) {
+			if len(raw) == 0 {
+				continue
+			}
+			out = append(out, rewriteProjectWith(raw, ids, swap)...)
+		}
+		return out, nil
+	})
+}
+
 func rewriteProject(raw []byte, ids map[string]bool, oldRoot, newRoot string) []byte {
+	return rewriteProjectWith(raw, ids, func(p string) (string, bool) { return replaceRoot(p, oldRoot, newRoot) })
+}
+
+func rewriteProjectWith(raw []byte, ids map[string]bool, swap func(string) (string, bool)) []byte {
 	o, eol, ok := lineSession(raw, ids)
 	if !ok {
 		return raw
@@ -99,7 +130,7 @@ func rewriteProject(raw []byte, ids map[string]bool, oldRoot, newRoot string) []
 	if !ok || json.Unmarshal(v, &proj) != nil {
 		return raw
 	}
-	np, ok := replaceRoot(proj, oldRoot, newRoot)
+	np, ok := swap(proj)
 	if !ok {
 		return raw
 	}
