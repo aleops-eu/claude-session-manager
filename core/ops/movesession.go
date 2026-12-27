@@ -33,6 +33,12 @@ func PlanMoveSession(env Env, ids []string, dest string) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
+	// Claude Code derives the project folder from the real cwd (on macOS
+	// /tmp/x is /private/tmp/x), so re-home to the resolved path. A missing
+	// destination keeps the absolute spelling for its blocker.
+	if r, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = r
+	}
 	p := Plan{Op: "move-session", NewRoot: abs}
 	seen := map[string]bool{}
 	var ss []session.Session
@@ -87,7 +93,7 @@ func moveSessionBlockers(env Env, ss []session.Session, dest string) []Blocker {
 		ids[s.ID] = true
 		if s.Root == "" {
 			add("project folder is unknown")
-		} else if paths.SamePathKey(s.Root) == destKey {
+		} else if paths.SamePathKey(s.Root) == destKey || paths.SamePathKey(resolvedPath(s.Root)) == destKey {
 			add("session is already in " + dest)
 		}
 		for _, p := range []string{filepath.Join(destDir, s.ID+".jsonl"), filepath.Join(destDir, s.ID)} {
@@ -97,6 +103,14 @@ func moveSessionBlockers(env Env, ss []session.Session, dest string) []Blocker {
 		}
 	}
 	return append(bs, CommonBlockers(env, ss)...)
+}
+
+// resolvedPath returns p with symlinks resolved, or p when that fails.
+func resolvedPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
 }
 
 // movedFiles lists what moves for s: the transcript, then the sibling dir if
@@ -263,6 +277,13 @@ func restoreMoveSessionBlockers(env Env, m *backup.Manifest) []Blocker {
 	}
 	for _, ms := range m.MoveSession.Sessions {
 		add := func(r string) { bs = append(bs, Blocker{ms.ID, r}) }
+		if len(ms.Files) > 0 && ms.Files[0].Size == 0 && ms.Files[0].ModTime.IsZero() {
+			// The manifest was saved before the move finished (a failed
+			// rollback): the moved state was never recorded.
+			add("the move of session " + short(ms.ID) + " did not finish; its original files are in the \"files\" folder of backup " + m.ID +
+				" (" + filepath.Join(env.ToolDir, "backups", m.ID, "files") + ")")
+			continue
+		}
 		for i, f := range ms.Files {
 			if err := assertUnderConfig(env, f.From); err != nil {
 				add(err.Error())

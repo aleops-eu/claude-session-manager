@@ -286,7 +286,11 @@ func TestPlanMoveSession_Apply(t *testing.T) {
 		id = f.AddSession(root, testfix.SessionOpts{})
 	})
 	h.svc.List()
-	dest := t.TempDir()
+	dest := t.TempDir() // a symlink spelling on macOS (/var -> /private/var)
+	real, err := filepath.EvalSymlinks(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
 	p, err := h.svc.PlanMoveSession([]string{id}, dest)
 	if err != nil || p.Op != "move-session" || len(p.Blockers) != 0 || len(p.Affected) != 1 {
 		t.Fatalf("plan = %+v, %v", p, err)
@@ -294,7 +298,7 @@ func TestPlanMoveSession_Apply(t *testing.T) {
 	if r := h.svc.Apply(ApplyRequest{PlanID: p.ID}); r.Error != "" || r.BackupID == "" {
 		t.Fatalf("result = %+v", r)
 	}
-	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].Root != dest {
+	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].Root != real {
 		t.Fatalf("rows = %+v", rows)
 	}
 	if _, err := os.Stat(root); err != nil {

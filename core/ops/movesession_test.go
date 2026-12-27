@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexleyn/csm/core/backup"
 	"github.com/alexleyn/csm/core/testfix"
@@ -342,4 +343,76 @@ func TestMoveSession_LastSessionOfFolder(t *testing.T) {
 	delete(before, filepath.Join("projects", filepath.Base(encDir(t, f, rootA)))+"/")
 	delete(after, filepath.Join("projects", filepath.Base(encDir(t, f, rootA)))+"/")
 	sameSnapshot(t, "after restore", before, after)
+}
+
+func TestMoveSession_SymlinkedDest(t *testing.T) {
+	f := testfix.New(t)
+	rootA := f.ProjectRoot("downloads")
+	rootB := f.ProjectRoot("webos")
+	link := filepath.Join(t.TempDir(), "webos-link")
+	if err := os.Symlink(rootB, link); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+	a := f.AddSession(rootA, testfix.SessionOpts{})
+	f.WriteHistory(histLine("a", rootA, a))
+	env := newEnv(t, f)
+
+	p, err := PlanMoveSession(env, []string{a}, link)
+	if err != nil || len(p.Blockers) != 0 {
+		t.Fatal(err, p.Blockers)
+	}
+	if p.NewRoot != rootB {
+		t.Fatalf("NewRoot = %q, want %q", p.NewRoot, rootB)
+	}
+	if _, err := ApplyMoveSession(env, p); err != nil {
+		t.Fatal(err)
+	}
+	present(t, filepath.Join(encDir(t, f, rootB), a+".jsonl"))
+	if got := scanByID(t, f)[a].Root; got != rootB {
+		t.Errorf("root = %q, want %q", got, rootB)
+	}
+	if h := mustRead(t, f.Config().HistoryFile()); !strings.Contains(h, histLine("a", rootB, a)) {
+		t.Errorf("history = %s", h)
+	}
+}
+
+func TestMoveSession_SymlinkToCurrentRootBlocked(t *testing.T) {
+	f := testfix.New(t)
+	rootA := f.ProjectRoot("downloads")
+	link := filepath.Join(t.TempDir(), "downloads-link")
+	if err := os.Symlink(rootA, link); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+	a := f.AddSession(rootA, testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, err := PlanMoveSession(env, []string{a}, link)
+	if err != nil || !hasBlocker(p.Blockers, "already in") {
+		t.Fatal(err, p.Blockers)
+	}
+}
+
+func TestRestoreMoveSession_IncompleteMove(t *testing.T) {
+	f := testfix.New(t)
+	rootA := f.ProjectRoot("downloads")
+	rootB := f.ProjectRoot("webos")
+	a := f.AddSession(rootA, testfix.SessionOpts{})
+	env := newEnv(t, f)
+	p, _ := PlanMoveSession(env, []string{a}, rootB)
+	m, err := ApplyMoveSession(env, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a manifest saved before the move finished.
+	m.MoveSession.Sessions[0].Files[0].Size = 0
+	m.MoveSession.Sessions[0].Files[0].ModTime = time.Time{}
+	if err := m.Save(env.ToolDir); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := PlanRestore(rescan(t, env, f), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasBlocker(rp.Blockers, "did not finish") || !hasBlocker(rp.Blockers, m.ID) || hasBlocker(rp.Blockers, "changed since the move") {
+		t.Fatalf("blockers = %v", rp.Blockers)
+	}
 }
