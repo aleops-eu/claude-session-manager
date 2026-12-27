@@ -46,6 +46,7 @@ csm show <id>                 # details of one session
 csm open <id>                 # resume it in its project folder
 csm rename <id> "New name"
 csm mv <id> <new-folder>      # move its project folder; sessions follow
+csm mv-session <id> <folder>   # move only the session; project files stay put
 csm rm <id>                   # delete a session (a backup is made first)
 csm rm <id> --with-data       # …and move its project folder to the Trash
 csm restore --list            # see backups

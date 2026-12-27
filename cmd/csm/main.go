@@ -154,7 +154,7 @@ func (a *app) rootCmd() *cobra.Command {
 	}
 	root.PersistentFlags().BoolVarP(&a.yes, "yes", "y", false, "skip the confirmation prompt (never implies --yes-all-sessions)")
 	root.PersistentFlags().StringVar(&a.profile, "profile", "", "use the named profile for this run (default: the default folder)")
-	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd(), a.updateCmd())
+	root.AddCommand(a.profileCmd(), a.listCmd(), a.showCmd(), a.renameCmd(), a.rmCmd(), a.mvCmd(), a.mvSessionCmd(), a.openCmd(), a.configCmd(), a.restoreCmd(), a.backupsCmd(), a.updateCmd())
 	return root
 }
 
@@ -250,6 +250,10 @@ func (a *app) printPlan(p ops.Plan) {
 		}
 		line := fmt.Sprintf("   %s %s  %s", mark, short(x.Session.ID), sessionLabel(x.Session))
 		if x.NewRoot != "" && x.NewRoot != x.Session.Root {
+			// Without a common folder above, each line names its own.
+			if p.Root == "" {
+				line += "  " + tildePath(x.Session.Root)
+			}
 			line += "  -> " + tildePath(x.NewRoot)
 		}
 		a.printf("%s\n", line)
