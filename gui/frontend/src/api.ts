@@ -23,6 +23,7 @@ export {
   PlanDeleteWithData,
   PlanMove,
   PlanMoveInto,
+  PlanMoveSession,
   PlanRename,
   PlanRestore,
   Reveal,

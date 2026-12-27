@@ -35,6 +35,8 @@ export function PlanMove(arg1:string,arg2:string):Promise<uiapi.PlanDTO>;
 
 export function PlanMoveInto(arg1:Array<string>,arg2:string):Promise<Array<uiapi.PlanDTO>>;
 
+export function PlanMoveSession(arg1:Array<string>,arg2:string):Promise<uiapi.PlanDTO>;
+
 export function PlanRename(arg1:string,arg2:string):Promise<uiapi.PlanDTO>;
 
 export function PlanRestore(arg1:string):Promise<uiapi.PlanDTO>;

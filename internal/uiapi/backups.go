@@ -12,7 +12,7 @@ import (
 )
 
 // BackupDTO is one backup in the restore list. Sessions is the number of
-// sessions the operation touched: the moved IDs for a move, otherwise the
+// sessions the operation touched: the moved IDs for a move (or move-session), otherwise the
 // distinct top-level transcript (.jsonl) files among the backed-up entries.
 type BackupDTO struct {
 	ID          string `json:"id"`
@@ -40,6 +40,9 @@ type DeleteBackupsResult struct {
 func sessionCount(m backup.Manifest) int {
 	if m.Move != nil {
 		return len(m.Move.SessionIDs)
+	}
+	if m.MoveSession != nil {
+		return len(m.MoveSession.Sessions)
 	}
 	seen := map[string]bool{}
 	for _, e := range m.Entries {

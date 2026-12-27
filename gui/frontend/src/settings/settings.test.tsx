@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor , act } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, act, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -168,6 +168,28 @@ describe('RestoreDialog', () => {
     expect(btn().disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('S-b'));
     expect(btn().disabled).toBe(false);
+  });
+});
+
+describe('move-session backups', () => {
+  it('labels the op and lists the sessions of a restore-move-session plan', async () => {
+    vi.mocked(api.Backups).mockResolvedValue([
+      { id: 'bk-1', op: 'move-session', created: '2026-01-02T10:00:00Z', sessions: 1, restored: false, trashedRoot: '' },
+    ] as never);
+    vi.mocked(api.PlanRestore).mockResolvedValue({
+      id: 'p1', op: 'restore-move-session', root: '/h/new', newRoot: '', blockers: [], warnings: [], memoryDeletable: false, folderSize: 0,
+      affected: [{
+        id: 'a', key: 'a', short: 'a', name: 'S-a', firstPrompt: '', root: '/h/new', model: 'm', created: '2026-01-01T10:00:00Z', modified: '2026-01-01T10:00:00Z',
+        git: false, rootMissing: false, running: false, recognized: true, size: 1, messages: 1, newRoot: '/h/old', locked: true,
+      }],
+    } as never);
+    render(<SettingsDialog home="/h" onClose={() => {}} onRefresh={() => {}} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
+    expect(await screen.findByText('Move session')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore…' }));
+    expect(await screen.findByLabelText('S-a')).toBeTruthy();
+    expect(screen.getByText('~/old')).toBeTruthy();
+    await waitFor(() => expect((within(screen.getByRole('dialog', { name: 'Restore from backup' })).getByRole('button', { name: 'Restore…' }) as HTMLButtonElement).disabled).toBe(false));
   });
 });
 

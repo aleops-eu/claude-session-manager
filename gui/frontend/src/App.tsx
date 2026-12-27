@@ -6,6 +6,7 @@ import SessionTable, { type TableAction } from './table/SessionTable';
 import DeleteDialog from './dialogs/DeleteDialog';
 import type { Applied } from './dialogs/Dialog';
 import { DeleteDataDialog, MoveDialog, MoveIntoDialog } from './dialogs/MoveDialogs';
+import MoveSessionDialog from './dialogs/MoveSessionDialog';
 import RenameDialog from './dialogs/RenameDialog';
 import ResultToast from './dialogs/ResultToast';
 import DetailsDialog from './details/DetailsDialog';
@@ -141,6 +142,13 @@ export default function App() {
       case 'move':
         if (a.bulk) return <MoveIntoDialog ids={a.ids} {...common} />;
         return <MoveDialog id={a.ids[0]} currentRoot={row(a.ids[0])?.root ?? ''} {...common} />;
+      case 'moveSession': {
+        const sessions = a.ids.map((k) => {
+          const r = row(k);
+          return { key: k, label: r ? r.name || r.firstPrompt || r.short : k, root: r?.root ?? '' };
+        });
+        return <MoveSessionDialog ids={a.ids} sessions={sessions} {...common} />;
+      }
       case 'details':
         return <DetailsDialog id={a.id} home={result?.home ?? ''} onClose={close} onError={setToast} />;
       case 'settings':

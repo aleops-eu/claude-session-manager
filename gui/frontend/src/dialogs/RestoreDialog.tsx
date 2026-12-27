@@ -16,14 +16,14 @@ interface Props {
 }
 
 /**
- * Confirms undoing a backup. A restored move lists the affected sessions in
+ * Confirms undoing a backup. A restored move (or move-session) lists the affected sessions in
  * the shared AffectedDialog; restoring a delete has nothing to tick, so it
  * shows the plan's blockers and warnings only.
  */
 export default function RestoreDialog({ backupId, plan: initial, planError: initialError, home, onCancel, onDone, onRefresh }: Props) {
   const t = useT();
   const replan = () => api.PlanRestore(backupId);
-  if (initial?.op === 'restore-move') {
+  if (initial?.op === 'restore-move' || initial?.op === 'restore-move-session') {
     return (
       <AffectedDialog
         mode="move"

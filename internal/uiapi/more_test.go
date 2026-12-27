@@ -278,3 +278,52 @@ func TestNew_CorruptToolConfigFallsBackAndSettingsRepairs(t *testing.T) {
 		t.Errorf("file not repaired: %+v, %v", c, err)
 	}
 }
+
+func TestPlanMoveSession_Apply(t *testing.T) {
+	var id, root string
+	h := newHarness(t, func(f *testfix.Fix) {
+		root = f.ProjectRoot("a")
+		id = f.AddSession(root, testfix.SessionOpts{})
+	})
+	h.svc.List()
+	dest := t.TempDir()
+	p, err := h.svc.PlanMoveSession([]string{id}, dest)
+	if err != nil || p.Op != "move-session" || len(p.Blockers) != 0 || len(p.Affected) != 1 {
+		t.Fatalf("plan = %+v, %v", p, err)
+	}
+	if r := h.svc.Apply(ApplyRequest{PlanID: p.ID}); r.Error != "" || r.BackupID == "" {
+		t.Fatalf("result = %+v", r)
+	}
+	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].Root != dest {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Errorf("old project folder must stay: %v", err)
+	}
+	bs, _ := h.svc.Backups()
+	if len(bs) != 1 || bs[0].Op != "move-session" || bs[0].Sessions != 1 {
+		t.Fatalf("backups = %+v", bs)
+	}
+	rp, err := h.svc.PlanRestore(bs[0].ID)
+	if err != nil || rp.Op != "restore-move-session" || len(rp.Blockers) != 0 {
+		t.Fatalf("restore plan = %+v, %v", rp, err)
+	}
+	if rr := h.svc.Apply(ApplyRequest{PlanID: rp.ID}); rr.Error != "" {
+		t.Fatal(rr.Error)
+	}
+	if rows := h.svc.List().Rows; len(rows) != 1 || rows[0].Root != root {
+		t.Fatalf("rows after restore = %+v", rows)
+	}
+}
+
+func TestPlanMoveSession_MissingDestBlocked(t *testing.T) {
+	var id string
+	h := newHarness(t, func(f *testfix.Fix) {
+		id = f.AddSession(f.ProjectRoot("a"), testfix.SessionOpts{})
+	})
+	h.svc.List()
+	p, err := h.svc.PlanMoveSession([]string{id}, filepath.Join(t.TempDir(), "nope"))
+	if err != nil || len(p.Blockers) == 0 {
+		t.Fatalf("plan = %+v, %v", p, err)
+	}
+}

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api');
@@ -85,5 +85,34 @@ describe('App', () => {
 
     await act(async () => handlers['menu:settings']());
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('Move session… opens the dialog, applies the plan and reloads', async () => {
+    const row = {
+      id: 'a1', key: 'a1', short: 'a1', name: 'Alpha', firstPrompt: '', root: '/h/old', model: 'opus', created: '2026-01-01T10:00:00Z',
+      modified: '2026-01-01T10:00:00Z', git: false, rootMissing: false, running: false, recognized: true, size: 1, messages: 1,
+    };
+    vi.mocked(api.List).mockResolvedValue(list({ rows: [row], total: 1 }));
+    vi.mocked(api.chooseDirectory).mockResolvedValue('/h/new');
+    vi.mocked(api.PlanMoveSession).mockResolvedValue({
+      id: 'pm', op: 'move-session', root: '/h/old', newRoot: '/h/new', blockers: [], warnings: [], memoryDeletable: false, folderSize: 0,
+      affected: [{ ...row, newRoot: '/h/new', locked: true }],
+    } as never);
+    vi.mocked(api.Apply).mockResolvedValue({ backupId: 'bk9', warnings: [], error: '', blocked: false } as never);
+    await act(async () => {
+      render(<App />);
+    });
+    await screen.findByRole('table');
+    fireEvent.click(within(screen.getAllByRole('row')[1]).getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move session…' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Move session' });
+    await act(async () => fireEvent.click(within(dlg).getByRole('button', { name: 'Choose…' })));
+    await waitFor(() => expect(api.PlanMoveSession).toHaveBeenCalledWith(['a1'], '/h/new'));
+    const calls = vi.mocked(api.List).mock.calls.length;
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: 'Move' })).toBeEnabled());
+    await act(async () => fireEvent.click(within(dlg).getByRole('button', { name: 'Move' })));
+    expect(vi.mocked(api.Apply).mock.calls[0][0]).toMatchObject({ planId: 'pm' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Move session' })).toBeNull());
+    expect(vi.mocked(api.List).mock.calls.length).toBeGreaterThan(calls);
   });
 });
