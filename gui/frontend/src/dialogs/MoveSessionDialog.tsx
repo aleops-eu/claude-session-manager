@@ -88,6 +88,12 @@ export default function MoveSessionDialog({ ids, sessions, home, onCancel, onDon
   };
 
   const blockers = plan?.blockers ?? [];
+  // A blocker names its session the way the list above does.
+  const blockerText = (b: api.uiapi.BlockerDTO) => {
+    if (!b.sessionId) return b.reason;
+    const a = (plan?.affected ?? []).find((x) => x.id === b.sessionId);
+    return `${a ? sessionLabel(a) : b.sessionId.slice(0, 8)}: ${b.reason}`;
+  };
   const ok = plan !== null && !planning && planFor === path && blockers.length === 0;
 
   const confirm = async () => {
@@ -151,7 +157,7 @@ export default function MoveSessionDialog({ ids, sessions, home, onCancel, onDon
       {blockers.length > 0 && (
         <div className="warn" role="alert">
           {blockers.map((b, i) => (
-            <div key={i}>{b.reason}</div>
+            <div key={i}>{blockerText(b)}</div>
           ))}
         </div>
       )}

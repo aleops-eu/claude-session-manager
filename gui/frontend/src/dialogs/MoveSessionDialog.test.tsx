@@ -73,7 +73,26 @@ describe('MoveSessionDialog', () => {
     vi.mocked(api.PlanMoveSession).mockResolvedValue(plan('p1', '/Users/a/old', { blockers: [{ sessionId: 'a', reason: 'already in this folder' }] }));
     setup();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Choose…' })));
-    expect(await screen.findByText('already in this folder')).toBeInTheDocument();
+    expect(await screen.findByText('S-a: already in this folder')).toBeInTheDocument();
+    expect(moveBtn()).toBeDisabled();
+  });
+
+  it('blockers of a multi-session plan name their session; unknown ids fall back to a short id', async () => {
+    vi.mocked(api.chooseDirectory).mockResolvedValue('/Users/a/new');
+    vi.mocked(api.PlanMoveSession).mockResolvedValue(
+      plan('p1', '/Users/a/new', {
+        blockers: [
+          { sessionId: 'b', reason: 'session is running (pid 7)' },
+          { sessionId: '0123456789abcdef', reason: 'gone' },
+          { sessionId: '', reason: 'general problem' },
+        ],
+      }),
+    );
+    setup();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Choose…' })));
+    expect(await screen.findByText('S-b: session is running (pid 7)')).toBeInTheDocument();
+    expect(screen.getByText('01234567: gone')).toBeInTheDocument();
+    expect(screen.getByText('general problem')).toBeInTheDocument();
     expect(moveBtn()).toBeDisabled();
   });
 
